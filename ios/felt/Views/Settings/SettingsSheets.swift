@@ -660,6 +660,7 @@ struct NetworkSheet: View {
         case .bitcoin: "Real bitcoin."
         case .signet: "A test network. Its coins are worth nothing."
         case .regtest: "A private test chain on your own computer."
+        case .shrincsnet: "A test network for post-quantum locks. Its coins are worth nothing, and it may be reset."
         }
     }
 }

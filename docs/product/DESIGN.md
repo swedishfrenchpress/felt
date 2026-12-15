@@ -686,7 +686,8 @@ colour, `#DCF729`, a yellow-green: Core turns its orange icon 35° round the
 colour wheel for Signet. It is the only colour felt takes from outside the
 system palette, and it is used for nothing else. The word is that colour in dark
 mode and the label's ink in light mode, where the yellow-green is too faint to
-read on white.
+read on white. On SHRINCSnet, a signet too, the mark is the same cell with the
+word "SHRINCSnet".
 Why: orange means real bitcoin across the Bitcoin world, so a test network must
 not wear it, and a mark in the top bar costs no layout space and works on every
 iPhone, notch or island.

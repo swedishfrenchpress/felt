@@ -320,7 +320,7 @@ struct ReceiveView: View {
     /// height constant across the takeover so the QR square and address never drop.
     private var actions: some View {
         ZStack(alignment: .bottom) {
-            if walletManager.network == .signet {
+            if walletManager.network.isSignet {
                 VStack(spacing: 12) {
                     InlineNotice(message: SignetFaucetError.unreachable.message, severity: .error)
                         .multilineTextAlignment(.center)
@@ -341,7 +341,7 @@ struct ReceiveView: View {
                     .transition(.opacity)
             } else {
                 VStack(spacing: 12) {
-                    if walletManager.network == .signet {
+                    if walletManager.network.isSignet {
                         // Keep the error line reserved on Signet so a faucet error
                         // never shifts the buttons below it.
                         ZStack(alignment: .center) {
@@ -391,7 +391,7 @@ struct ReceiveView: View {
                     }
                     .disabled(address == nil)
 
-                    if walletManager.network == .signet {
+                    if walletManager.network.isSignet {
                         Button(action: requestSignetBitcoin) {
                             LoadingButtonLabel(title: "Get test bitcoin", isLoading: isRequestingFaucet)
                         }
@@ -399,7 +399,7 @@ struct ReceiveView: View {
                         .disabled(address == nil || isRequestingFaucet)
                         .accessibilityLabel("Get test bitcoin")
                         .accessibilityValue(isRequestingFaucet ? "In progress" : "")
-                        .accessibilityHint("Requests test bitcoin from the Signet faucet to this address")
+                        .accessibilityHint("Requests test bitcoin from the \(walletManager.network.displayName) faucet to this address")
                         .accessibilityIdentifier("receive-faucet")
                     }
                 }
@@ -450,7 +450,8 @@ struct ReceiveView: View {
     }
 
     private func requestSignetBitcoin() {
-        guard walletManager.network == .signet,
+        let network = walletManager.network
+        guard network.isSignet,
               let targetAddress = address?.address,
               !isRequestingFaucet else { return }
 
@@ -460,7 +461,11 @@ struct ReceiveView: View {
         faucetTask?.cancel()
         faucetTask = Task { @MainActor in
             do {
-                _ = try await SignetFaucetClient.shared.claim(address: targetAddress)
+                if network == .shrincsnet {
+                    _ = try await ShrincsnetFaucetClient.shared.claim(address: targetAddress)
+                } else {
+                    _ = try await SignetFaucetClient.shared.claim(address: targetAddress)
+                }
                 guard !Task.isCancelled else { return }
                 HapticFeedback.impact(.light)
 
@@ -482,15 +487,26 @@ struct ReceiveView: View {
                 isRequestingFaucet = false
                 switch error {
                 case .unreachable, .empty, .busy:
-                    activeSheet = .faucetFallback(error)
-                case .rateLimited, .invalidAddress:
+                    // The other faucets the sheet offers are Signet's;
+                    // SHRINCSnet has only its own, so its failures are said
+                    // in place.
+                    if network == .signet {
+                        activeSheet = .faucetFallback(error)
+                    } else {
+                        faucetError = error.message
+                    }
+                case .rateLimited, .refused, .invalidAddress:
                     faucetError = error.message
                 }
             } catch {
                 guard !Task.isCancelled else { return }
                 HapticFeedback.notification(.error)
                 isRequestingFaucet = false
-                activeSheet = .faucetFallback(.unreachable)
+                if network == .signet {
+                    activeSheet = .faucetFallback(.unreachable)
+                } else {
+                    faucetError = SignetFaucetError.unreachable.message
+                }
             }
         }
     }

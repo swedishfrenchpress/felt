@@ -28,6 +28,8 @@ final class NavigationManager: ObservableObject {
 
     /// The vault pushed on the wallet tab's stack.
     @Published var showsVault = false
+    /// The quantum account, on SHRINCSnet.
+    @Published var showsQuantumAccount = false
 
     /// A transaction receipt pushed directly from the wallet tab's home screen.
     @Published var selectedTransaction: WalletTransaction?

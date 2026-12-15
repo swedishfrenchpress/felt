@@ -186,7 +186,7 @@ final class WalletManager: ObservableObject {
     }
 
     private static func validatedStoredServerURL(for network: BitcoinNetwork, settingsStore: SettingsStore) -> String {
-        guard let stored = settingsStore.serverURL(network: network) else {
+        guard network.allowsCustomServer, let stored = settingsStore.serverURL(network: network) else {
             return network.defaultServerURL
         }
         if case .allowed(let normalized, _) = ServerURLPolicy.validate(stored, network: network) {
@@ -450,8 +450,12 @@ final class WalletManager: ObservableObject {
         try keychainService.saveMnemonic(phrase)
         mnemonic = phrase
         OnboardingCompletionState.setCompleted(false, defaults: defaults)
+        QuantumAccountManager.shared.forget()
         if freshSeed {
             defaults.set(true, forKey: StorageKeys.createdDuringOnboarding)
+            // The words were made here and have signed nowhere: the quantum
+            // account's SHRINCS key may keep a counter on this phone.
+            await QuantumAccountManager.registerFreshWords(phrase)
         }
         try await openEngine(mnemonic: phrase, freshSeed: freshSeed)
         isRuntimeReady = true
@@ -495,8 +499,9 @@ final class WalletManager: ObservableObject {
         clearWalletDefaults()
         VaultManager.shared.clearAll()
         PaymentNotifier.shared.forgetAll()
+        QuantumAccountManager.shared.forget()
         mnemonic = nil
-        if network == .signet {
+        if network.isSignet {
             network = .bitcoin
             settingsStore.network = BitcoinNetwork.bitcoin.rawValue
             serverURL = Self.validatedStoredServerURL(for: .bitcoin, settingsStore: settingsStore)
@@ -884,10 +889,10 @@ final class WalletManager: ObservableObject {
 
     /// How long a payment this wallet made usually waits for its block,
     /// counted from `sentAt`. Read from the mempool: the payments paying more
-    /// than it fill the coming blocks first, ten minutes a block. If the
-    /// mempool cannot be read, from its fee against the going rates instead:
-    /// about ten minutes at the fast rate, an hour at the normal one, a day
-    /// below that. `nil` when the fee or both readings are not known, as for a
+    /// than it fill the coming blocks first, at the network's block time. If
+    /// the mempool cannot be read, from its fee against the going rates
+    /// instead: about ten minutes at the fast rate, an hour at the normal
+    /// one, a day below that, with ten-minute blocks. `nil` when the fee or both readings are not known, as for a
     /// payment someone else made. Worked out once per payment, so its
     /// countdown never jumps.
     func usualWait(forTransaction txid: String, fee: UInt64, sentAt: Date) async -> TimeInterval? {
@@ -899,14 +904,14 @@ final class WalletManager: ObservableObject {
         if let histogram = try? await engine.mempoolHistogram(), !histogram.bands.isEmpty {
             // The queue is as it stands now, so the wait runs from now: a
             // payment looked at an hour after it was sent is not an hour late.
-            wait = max(0, Date().timeIntervalSince(sentAt)) + histogram.usualWait(feeRate: feeRate)
+            wait = max(0, Date().timeIntervalSince(sentAt)) + histogram.usualWait(feeRate: feeRate, blockInterval: network.blockInterval)
         } else {
             if waitRates.map({ Date().timeIntervalSince($0.at) > 600 }) ?? true,
                let rates = try? await loadFeeRates() {
                 waitRates = (rates, Date())
             }
             guard let rates = waitRates?.rates else { return nil }
-            wait = FeeRates.usualWait(feeRate: feeRate, rates: rates)
+            wait = FeeRates.usualWait(feeRate: feeRate, rates: rates, blockInterval: network.blockInterval)
         }
         usualWaits[txid] = wait
         return wait
@@ -989,6 +994,7 @@ final class WalletManager: ObservableObject {
     /// Checks a server and, if it satisfies the transport policy and answers
     /// for this network, switches to it. Nothing is saved on failure.
     func setServer(url: String) async -> ServerUpdateResult {
+        guard network.allowsCustomServer else { return .unreachable }
         let normalized: String
         switch ServerURLPolicy.validate(url, network: network) {
         case .allowed(let valid, _):
@@ -1026,6 +1032,7 @@ final class WalletManager: ObservableObject {
               let mnemonic else { return }
         endWalletSession()
         VaultManager.shared.clearMemoryCache()
+        QuantumAccountManager.shared.forget()
         await engine.close()
         network = newNetwork
         settingsStore.network = newNetwork.rawValue

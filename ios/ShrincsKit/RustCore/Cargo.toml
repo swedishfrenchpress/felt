@@ -1,0 +1,29 @@
+[package]
+name = "shrincs_core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "shrincs_core"
+crate-type = ["staticlib", "rlib"]
+
+# SHRINCSnet's fork of bdk_wallet: Pay-to-Merkle-Root outputs, SHRINCS and
+# P-521 signers. Pinned to the commit that follows SHRINCS BIP 0.2.0.
+[dependencies]
+bdk_wallet = { git = "https://github.com/shrincsnet/bdk-dev", rev = "6c7e049a3416cc3ff1b635511419d62daefa0aec" }
+bdk_esplora = { version = "0.22.1", default-features = false, features = ["std", "blocking-https-rustls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rand = "0.8"
+
+# The P2MR descriptors (`mr()`, leaf versions 0xc2 and 0xc4) live in a fork of
+# rust-miniscript 12.x. The patch applies to the whole graph so bdk_chain and
+# bdk_wallet see the same types.
+[patch.crates-io]
+miniscript = { git = "https://github.com/shrincsnet/rust-miniscript-dev", rev = "5365f5e14b8cd98ed564e226441faf93ed03565c" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

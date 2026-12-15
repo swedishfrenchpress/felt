@@ -9,7 +9,7 @@ import Foundation
 ///     UITEST_SEED_WALLET=1         skip onboarding with a wallet from UITEST_SEED_MNEMONIC
 ///     UITEST_SEED_MNEMONIC=...     the seed for the above (default: the all-"abandon" test seed)
 ///     UITEST_SEED_SCAN=1           full-scan the seeded wallet for its coins on launch
-///     UITEST_NETWORK=signet        bitcoin, signet or regtest (debug builds)
+///     UITEST_NETWORK=signet        bitcoin, signet, shrincsnet or regtest (debug builds)
 ///     UITEST_SERVER_URL=http://…   the Esplora server for that network
 ///     UITEST_LIVE_SYNC=1           keep syncing with the server under CI_INTEGRATION_TEST
 ///     UITEST_SAMPLE_ACTIVITY=1     show a made-up balance and history (never synced over);

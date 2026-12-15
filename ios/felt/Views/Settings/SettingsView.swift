@@ -61,14 +61,18 @@ struct SettingsView: View {
                 }
 
                 sectionGroup(title: "Network") {
-                    navValueRow(
-                        "Server",
-                        icon: "server.rack",
-                        value: walletManager.isUsingDefaultServer ? "Default" : "Custom",
-                        identifier: "settings-server"
-                    ) {
-                        ServerSettingsView()
-                            .environmentObject(walletManager)
+                    // SHRINCSnet has one server, its own, so there is nothing
+                    // to choose.
+                    if walletManager.network.allowsCustomServer {
+                        navValueRow(
+                            "Server",
+                            icon: "server.rack",
+                            value: walletManager.isUsingDefaultServer ? "Default" : "Custom",
+                            identifier: "settings-server"
+                        ) {
+                            ServerSettingsView()
+                                .environmentObject(walletManager)
+                        }
                     }
                     networkRow
                 }

@@ -109,6 +109,7 @@ struct FeeSpeedTiles: View {
     @ObservedObject private var settings = SettingsManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.walletNetwork) private var network
 
     static let corner: CGFloat = 24
 
@@ -167,7 +168,7 @@ struct FeeSpeedTiles: View {
                             Text(speed.title).font(.body.weight(.semibold))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.6)
-                            Text(speed.detail).font(.footnote).foregroundStyle(.secondary)
+                            Text(speed.detail(blockInterval: network.blockInterval)).font(.footnote).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
                         // An amount keeps to one line: a long fee is set
@@ -181,7 +182,7 @@ struct FeeSpeedTiles: View {
                     VStack(spacing: 0) {
                         Text(speed.title)
                             .font(.body.weight(.semibold))
-                        Text(speed.detail)
+                        Text(speed.detail(blockInterval: network.blockInterval))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .padding(.top, 1)
@@ -219,11 +220,11 @@ struct FeeSpeedTiles: View {
     private func accessibilityLabel(for speed: FeeSpeed, fee: UInt64?) -> String {
         guard let fee else {
             return isLoading
-                ? "\(speed.title). \(speed.detail)."
-                : "\(speed.title). \(speed.detail). Not enough bitcoin for this fee."
+                ? "\(speed.title). \(speed.detail(blockInterval: network.blockInterval))."
+                : "\(speed.title). \(speed.detail(blockInterval: network.blockInterval)). Not enough bitcoin for this fee."
         }
         let amount = AmountFormatter.satsParts(fee, useBitcoinSymbol: settings.useBitcoinSymbol).spoken
-        return "\(speed.title). \(speed.detail). \(amount)"
+        return "\(speed.title). \(speed.detail(blockInterval: network.blockInterval)). \(amount)"
     }
 }
 
@@ -266,6 +267,7 @@ struct SendStatusBlock: View {
     var landedHeight: UInt32? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.walletNetwork) private var network
 
     static let unconfirmedMessage =
         "Couldn't confirm that this payment was sent. Look for it in History before sending again."
@@ -399,7 +401,9 @@ struct SendStatusBlock: View {
             if let landedHeight { return ("In block \(BlockConfirmation.height(landedHeight))", false) }
             let stage = "Waiting for a block"
             guard let sentAt else { return (stage, false) }
-            if let late = BlockConfirmation.minutesLate(sentAt: sentAt, expected: expectedWait, now: now, blocks: blocks) {
+            if let late = BlockConfirmation.minutesLate(
+                sentAt: sentAt, expected: expectedWait, now: now, blocks: blocks, blockInterval: network.blockInterval
+            ) {
                 return ("\(stage), \(BlockConfirmation.lateText(minutes: late))", true)
             }
             let due = BlockConfirmation.dueText(sentAt: sentAt, expected: expectedWait, now: now)
@@ -410,7 +414,9 @@ struct SendStatusBlock: View {
     /// How far the payment's wait has run, from the first fifth to full when due.
     private func level(at now: Date) -> Double {
         guard let sentAt else { return Self.sentFill }
-        let run = BlockConfirmation.fill(sentAt: sentAt, expected: expectedWait, now: now)
+        let run = BlockConfirmation.fill(
+            sentAt: sentAt, expected: expectedWait, now: now, blockInterval: network.blockInterval
+        )
         return Self.sentFill + (1 - Self.sentFill) * run
     }
 

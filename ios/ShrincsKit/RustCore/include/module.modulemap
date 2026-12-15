@@ -1,0 +1,4 @@
+module CShrincsCore {
+    header "shrincs_core.h"
+    export *
+}

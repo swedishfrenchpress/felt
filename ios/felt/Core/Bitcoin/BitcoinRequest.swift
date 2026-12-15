@@ -72,6 +72,7 @@ private extension BitcoinNetwork {
         case .bitcoin: "Bitcoin mainnet"
         case .signet: "Signet"
         case .regtest: "Regtest"
+        case .shrincsnet: "SHRINCSnet"
         }
     }
 }

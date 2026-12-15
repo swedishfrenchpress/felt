@@ -31,6 +31,10 @@ packages:
   # The quantum vault's engine, in this repository.
   VaultKit:
     path: VaultKit
+  # The quantum account's SHRINCS engine on SHRINCSnet, in this repository.
+  # Build ShrincsKit/ShrincsCore.xcframework first with build-xcframework.sh.
+  ShrincsKit:
+    path: ShrincsKit
 targets:
   felt:
     type: application
@@ -43,6 +47,8 @@ targets:
         product: BitcoinDevKit
       - package: VaultKit
         product: VaultKit
+      - package: ShrincsKit
+        product: ShrincsKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.swedishfrenchpress.felt

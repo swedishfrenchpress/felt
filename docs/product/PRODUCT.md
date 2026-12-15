@@ -173,6 +173,10 @@ Shows a Bitcoin address ready to be paid, with no steps before it.
   address; on Bitcoin mainnet it is never shown. If the faucet is unavailable,
   empty, or waiting for a block, a compact sheet offers alternative Signet
   faucets (copying the shown address on tap) and a link to check faucet status.
+  On SHRINCSnet the same button asks that network's own faucet
+  (`https://faucet.shrincsnet.com`) for 100,000 test sats, after solving the
+  small proof of work it asks for. It has no alternatives, so its failures are
+  said in the line above the buttons.
 - A refresh button in the top corner gives a new address ("Use new address"
   to a screen reader). The new address and its QR fade into the old ones'
   place. The button is hidden while a payment is showing.
@@ -347,8 +351,8 @@ Welcome, then Create or Restore.
   ("Couldn't connect to this server"), and "Use default" restores it. The
   screen explains: "felt asks this server about your addresses. Use your own
   server for more privacy."
-- Network: Bitcoin or Signet, offered in every build, and Regtest in a debug
-  build in the Simulator only. Bitcoin unless another is chosen. Each network
+- Network: Bitcoin or Signet, offered in every build, SHRINCSnet in a debug
+  build, and Regtest in a debug build in the Simulator only. Bitcoin unless another is chosen. Each network
   has its own wallet store and its own server; the seed stays the same, and
   switching back shows the wallet as it was.
 - Delete wallet.
@@ -498,7 +502,48 @@ a debug build running in the Simulator, the one place where localhost is the
 developer's Mac; on a phone it could never connect. On Android, Regtest is
 offered in any debug build, on a phone too, since `adb reverse` lets the phone
 reach the computer's server; a release build never offers it. A wallet left on
-Regtest opens on Bitcoin in a build that does not offer it. The choice is
+Regtest opens on Bitcoin in a build that does not offer it.
+
+SHRINCSnet is offered in debug builds only, on a phone too. It is a custom
+signet run by a third party, with post-quantum soft-fork proposals live (P2MR
+outputs checked with SHRINCS signatures). Its consensus code is unreviewed and
+the chain may be reset, so a release build never offers it, and a wallet left
+on it opens on Bitcoin there. It shares Signet's first block, address spelling
+and keys, but has its own store, its own server
+(`https://mempool.shrincsnet.com/api`, with no backup) and its own explorer.
+That server is the only one: the Server row is hidden in Settings, and a
+server saved for SHRINCSnet is never used, because a Signet server shares its
+first block and felt could not tell the two apart. Its blocks come every two
+and a half minutes, and everything counted in blocks follows that: the next
+block's countdown, the fee speeds (about 3 minutes, 15 minutes, 6 hours),
+how long a payment usually waits, and when it is late. SHRINCSnet's explorer
+refuses every broadcast with a bare node error, even for transactions its node
+accepts, so felt hands transactions to the network's MCP server
+(`https://mcp.shrincsnet.com/mcp`, its `broadcast_transaction` tool) instead.
+
+**Quantum account (SHRINCSnet only, exploratory).** In the vault's place on
+the home screen, SHRINCSnet shows a quantum account: one Pay-to-Merkle-Root
+address (`tb1z`) with two leaves, a SHRINCS key (leaf version 0xc2) and a
+P-521 key (0xc4), the Delving design. Move in opens Send with that address, an
+ordinary payment from the wallet. Move back sends everything to the wallet's
+receive address, signed through the SHRINCS leaf. The screen shows the
+balance, the address (tap to copy), how the next signature will be made, how
+many compact signatures are left, and the account's payments; after a send it
+names the signature's kind and size and links to the explorer.
+- The keys come from the wallet's words through HKDF-SHA256 (salt
+  `felt shrincsnet account v1`, info `shrincs` for 48 bytes and `p521` for
+  32), so the words bring the account back.
+- The SHRINCS key's counter of compact (stateful) signatures, 65 in all, lives
+  in Application Support's `shrincs-state`, kept out of backups, and is
+  written before each signature. It is started only when the app makes new
+  words. Words restored or entered from elsewhere may have signed on another
+  phone, so their key signs statelessly (5,777 bytes), as SHRINCS requires.
+- The engine is `ios/ShrincsKit`: Rust on SHRINCSnet's fork of BDK
+  (`bdk_shrincs`), built with `ShrincsKit/build-xcframework.sh` before the
+  app builds.
+felt's vault is not offered on it: SHRINCSnet is for SHRINCS locks, which felt
+does not build yet. Fees come from the server's `/v1/fees/precise`, since it
+has no `/fee-estimates`, under Signet's fee ceiling. The choice is
 remembered across launches. Each network has its own store and its own server
 setting; the seed is the same on all of them. An address for another network
 is always rejected.

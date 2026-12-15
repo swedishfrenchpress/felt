@@ -795,7 +795,7 @@ actor WalletEngine {
         }
         let txid = transaction.computeTxid().description
 
-        var answer = try await Self.askServer { Self.send(transaction, with: client) }
+        var answer = try await hand(transaction, to: client)
         guard session == turn else { throw WalletError.notInitialized }
         if let expectedNetwork, network != expectedNetwork {
             throw WalletError.notInitialized
@@ -1132,7 +1132,7 @@ actor WalletEngine {
         let transaction = entry.transaction
         let txid = entry.send.txid
 
-        var answer = try await Self.askServer { Self.send(transaction, with: client) }
+        var answer = try await hand(transaction, to: client)
         // The wallet was deleted or replaced while its payment was on the
         // way. There is no wallet left to keep the payment in.
         guard session == turn else { throw WalletError.notInitialized }
@@ -1159,6 +1159,23 @@ actor WalletEngine {
     }
 
     private enum BroadcastAnswer: Sendable { case accepted, rejected, unknown }
+
+    /// Hands the transaction to the network, once, the way the network takes
+    /// it: through its Esplora server, or on SHRINCSnet, whose server does not
+    /// take broadcasts, through `ShrincsnetBroadcaster`.
+    private func hand(_ transaction: Transaction, to client: EsploraClient) async throws -> BroadcastAnswer {
+        guard network == .shrincsnet else {
+            return try await Self.askServer { Self.send(transaction, with: client) }
+        }
+        switch await ShrincsnetBroadcaster.shared.send(transaction.serialize()) {
+        case .accepted:
+            return .accepted
+        case .rejected:
+            return .rejected
+        case .unknown:
+            return try await Self.askServer { Self.serverHas(transaction, client: client) } ? .accepted : .unknown
+        }
+    }
 
     /// Hands the transaction to the server, once, and says what is known of
     /// it afterwards. Blocks; runs off the actor.

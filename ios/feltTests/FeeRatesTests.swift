@@ -83,6 +83,29 @@ final class FeeRatesTests: XCTestCase {
         XCTAssertEqual(FeeSpeed.allCases.map(\.targetBlocks), [1, 6, 144])
     }
 
+    /// SHRINCSnet makes a block every two and a half minutes, so its speeds
+    /// say so, and a payment's usual wait is counted in its blocks.
+    func testSpeedsFollowTheNetworksBlockTime() {
+        let interval = BitcoinNetwork.shrincsnet.blockInterval
+        XCTAssertEqual(interval, 150)
+        XCTAssertEqual(
+            FeeSpeed.allCases.map { $0.detail(blockInterval: interval) },
+            ["About 3 minutes", "About 15 minutes", "About 6 hours"]
+        )
+        XCTAssertEqual(
+            FeeSpeed.allCases.map { $0.detail(blockInterval: BitcoinNetwork.bitcoin.blockInterval) },
+            FeeSpeed.allCases.map(\.detail)
+        )
+        let rates = FeeRates(fast: 3, normal: 2, slow: 1)
+        XCTAssertEqual(FeeRates.usualWait(feeRate: 3, rates: rates, blockInterval: interval), 150)
+        XCTAssertEqual(FeeRates.usualWait(feeRate: 2, rates: rates, blockInterval: interval), 900)
+        XCTAssertEqual(FeeRates.usualWait(feeRate: 1, rates: rates, blockInterval: interval), 21_600)
+        XCTAssertEqual(FeeRates.usualWait(feeRate: 3, rates: rates), 600)
+        XCTAssertEqual(FeeRates.usualWait(feeRate: 1, rates: rates), 86_400)
+        let histogram = MempoolHistogram(bands: [(floor: 5, vsize: 1_500_000)])
+        XCTAssertEqual(histogram.usualWait(feeRate: 1, blockInterval: interval), 300)
+    }
+
     func testDecodesEsploraFeeEstimates() throws {
         let json = #"{"1":1.707,"6":0.413,"144":0.2,"0":5,"bad":2,"10":-1}"#
         let estimates = try FeeRates.decodeEsploraEstimates(Data(json.utf8))
