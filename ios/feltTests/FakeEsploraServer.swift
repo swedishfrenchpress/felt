@@ -40,6 +40,7 @@ final class FakeEsploraServer {
 
     private static let regtestGenesisHash = "0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206"
     static let bitcoinGenesisHash = "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"
+    static let signetGenesisHash = "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6"
     private let genesisHash: String
     private var genesisBlock: String {
         """
@@ -161,24 +162,29 @@ final class FakeEsploraServer {
         add(transaction: bytes, txid: txid, outputs: [(script, value)], indexedAt: script)
     }
 
-    /// Makes the server show an unconfirmed transaction with multiple outputs,
-    /// indexed under `indexedScript`.
+    /// Makes the server show a transaction with multiple outputs, indexed
+    /// under `indexedScript`. Unconfirmed unless `confirmed`, which puts it in
+    /// the genesis block, the only block this server knows.
     func add(
         transaction bytes: Data,
         txid: String,
         outputs: [(script: Data, value: UInt64)],
-        indexedAt indexedScript: Data
+        indexedAt indexedScript: Data,
+        confirmed: Bool = false
     ) {
         let input = bytes.subdata(in: 5..<37).reversed().map { String(format: "%02x", $0) }.joined()
         let vouts = outputs
             .map { "{\"scriptpubkey\":\"\(Self.hex($0.script))\",\"value\":\($0.value)}" }
             .joined(separator: ",")
+        let status = confirmed
+            ? "{\"confirmed\":true,\"block_height\":0,\"block_hash\":\"\(genesisHash)\",\"block_time\":1296688602}"
+            : "{\"confirmed\":false}"
         let json = """
             {"txid":"\(txid)","version":2,"locktime":0,\
             "vin":[{"txid":"\(input)","vout":0,"prevout":null,"scriptsig":"","scriptsig_asm":"",\
             "is_coinbase":false,"sequence":4294967295}],\
             "vout":[\(vouts)],\
-            "size":\(bytes.count),"weight":\(bytes.count * 4),"fee":0,"status":{"confirmed":false}}
+            "size":\(bytes.count),"weight":\(bytes.count * 4),"fee":0,"status":\(status)}
             """
         let scriptHash = Self.hex(Data(SHA256.hash(data: indexedScript)))
         state.lock()
