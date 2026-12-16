@@ -171,4 +171,58 @@ final class ShrincsWalletTests: XCTestCase {
         XCTAssertEqual(ShrincsnetBroadcaster.read(busy), .unknown)
         XCTAssertEqual(ShrincsnetBroadcaster.read(Data("nonsense".utf8)), .unknown)
     }
+
+    func testASpendKnowsWhichCompactSignatureItWas() {
+        XCTAssertEqual(ShrincsSpend(leaf: "pqc", signatureBytes: 549, kind: "stateful", leafDepth: 1, leafIndex: 1).compactNumber, 1)
+        XCTAssertEqual(ShrincsSpend(leaf: "pqc", signatureBytes: 1_016, kind: "stateful", leafDepth: 30, leafIndex: 1).compactNumber, 30)
+        // The 65th is the left-hand leaf at the bottom; the 64th, its sibling.
+        XCTAssertEqual(ShrincsSpend(leaf: "pqc", signatureBytes: 1_564, kind: "stateful", leafDepth: 64, leafIndex: 0).compactNumber, 65)
+        XCTAssertEqual(ShrincsSpend(leaf: "pqc", signatureBytes: 1_564, kind: "stateful", leafDepth: 64, leafIndex: 1).compactNumber, 64)
+        XCTAssertNil(ShrincsSpend(leaf: "pqc", signatureBytes: 5_778, kind: "stateless").compactNumber)
+        // Older caches have no leaf: the counter this phone kept stands in.
+        let old = ShrincsSpend(leaf: "pqc", signatureBytes: 549, kind: "stateful")
+        XCTAssertEqual(ShrincsReceipt.compactNumber(old, counter: 0), 1)
+        XCTAssertEqual(ShrincsReceipt.signatureKind(old), "Compact (stateful)")
+    }
+
+    func testTheKeyFigureLightsThePathTheSignatureTook() {
+        // Compact 1: its leaf and the root.
+        let first = ShrincsKeyDrawing(signed: .compact(number: 1))
+        XCTAssertEqual(first.lit.count, 2)
+        XCTAssertEqual(first.path.count, 1)
+        XCTAssertNil(first.gapLabel)
+        // Compact 30: leaf, the node above it, the skipped stretch, two levels, the root.
+        let thirtieth = ShrincsKeyDrawing(signed: .compact(number: 30))
+        XCTAssertEqual(thirtieth.gapLabel?.text, "26 more levels")
+        XCTAssertEqual(thirtieth.lit.count, 5)
+        XCTAssertEqual(thirtieth.nodes.filter { $0.fill == .used }.count, 2, "the leaves above it that are drawn were used")
+        // Compact 65: the bottom-left leaf.
+        let last = ShrincsKeyDrawing(signed: .compact(number: 65))
+        XCTAssertEqual(last.gapLabel?.text, "60 more levels")
+        XCTAssertEqual(last.lit.first?.point, CGPoint(x: 126 - 18 * 0.9 * 5, y: 14 + 18 * 5), "the bottom of the drawn spine")
+        // Stateless: the 10 FORS trees, then a leaf and the root of each of 5 layers.
+        let stateless = ShrincsKeyDrawing(signed: .stateless)
+        XCTAssertEqual(stateless.lit.count, 10 + 10)
+        XCTAssertEqual(stateless.path.count, 10)
+        XCTAssertTrue(stateless.nodes.allSatisfy { $0.fill != .used }, "restored words: no stateful leaf is known used")
+    }
+
+    func testReadingsInABlockAreKeptUntilTheWalletGoes() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("readings-\(UUID()).json")
+        let store = ShrincsnetReadingStore(url: url)
+        let waiting = ShrincsnetReading(height: nil, blockTime: nil, spends: [], p2mrOutputs: 1)
+        store.keep(waiting, txid: "a")
+        XCTAssertNil(store.reading(txid: "a"), "a reading before its block can still change")
+        let final = ShrincsnetReading(height: 4_048, blockTime: Date(timeIntervalSince1970: 1_800_000_000), spends: ["pqc (0xc2)"], p2mrOutputs: 2)
+        store.keep(final, txid: "b")
+        XCTAssertEqual(ShrincsnetReadingStore(url: url).reading(txid: "b")?.reading, final, "kept across launches")
+        store.forget()
+        XCTAssertNil(ShrincsnetReadingStore(url: url).reading(txid: "b"))
+    }
+
+    func testAPaymentInSaysWhatTheNextSignatureWillBe() {
+        XCTAssertEqual(ShrincsnetCheckSection.next(ShrincsSigning(kind: .stateful, used: 1, statefulLeft: 64, nextSignatureBytes: 565)), "Compact, 2 of 65")
+        XCTAssertEqual(ShrincsnetCheckSection.next(ShrincsSigning(kind: .stateless, used: nil, statefulLeft: 0, nextSignatureBytes: 5_778)), "Stateless")
+        XCTAssertEqual(ShrincsnetCheckSection.next(ShrincsSigning(kind: .exhausted, used: 65, statefulLeft: 0, nextSignatureBytes: 5_778)), "Stateless")
+    }
 }

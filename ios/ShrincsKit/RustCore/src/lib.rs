@@ -105,8 +105,14 @@ struct Spend {
     leaf: &'static str,
     /// The signature, with its sighash byte.
     signature_bytes: usize,
-    /// "stateful" or "stateless", from the signature's size.
+    /// "stateful" or "stateless", from the signature's header.
     kind: &'static str,
+    /// For a stateful signature, its leaf: how many levels under the root,
+    /// and its left-to-right index there. In felt's unbalanced tree, compact
+    /// signature n (n up to 64) is the right-hand leaf (index 1) n levels
+    /// down, and the 65th is the left-hand leaf (index 0) 64 levels down.
+    leaf_depth: Option<u8>,
+    leaf_index: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -267,17 +273,28 @@ fn spend_of(witness: &bdk_wallet::bitcoin::Witness) -> Spend {
         Some(b) if b & 0xfe == 0xc4 => "ecc",
         _ => "other",
     };
-    let signature_bytes = items.first().map_or(0, |s| s.len());
-    // A stateless SHRINCS signature is 5,777 bytes, plus its sighash byte; a
-    // stateful one is at most 4,619.
-    let kind = if leaf == "pqc" && signature_bytes >= shrincs::STATELESS_SIGNATURE_SIZE {
-        "stateless"
-    } else if leaf == "pqc" {
-        "stateful"
+    let signature = items.first().copied().unwrap_or_default();
+    let signature_bytes = signature.len();
+    // The witness carries the signature with its sighash byte; the header
+    // read wants the signature alone.
+    let parsed = if leaf == "pqc" && !signature.is_empty() {
+        shrincs::scheme::signature_kind(&signature[..signature.len() - 1])
+            .or_else(|| shrincs::scheme::signature_kind(signature))
     } else {
-        "other"
+        None
     };
-    Spend { leaf, signature_bytes, kind }
+    let (kind, leaf_depth, leaf_index) = match parsed {
+        Some(SignatureKind::Stateless) => ("stateless", None, None),
+        Some(SignatureKind::Stateful { leaf_height, leaf_index }) => {
+            ("stateful", Some(shrincs::scheme::FXMSS_HEIGHT - leaf_height), Some(leaf_index))
+        }
+        // Not readable as SHRINCS: fall back to the size. A stateless
+        // signature is 5,777 bytes, plus its sighash byte.
+        None if leaf == "pqc" && signature_bytes >= shrincs::STATELESS_SIGNATURE_SIZE => ("stateless", None, None),
+        None if leaf == "pqc" => ("stateful", None, None),
+        None => ("other", None, None),
+    };
+    Spend { leaf, signature_bytes, kind, leaf_depth, leaf_index }
 }
 
 fn facts(wallet: &Wallet) -> Vec<Facts> {
@@ -551,5 +568,47 @@ pub unsafe extern "C" fn shrincs_call(request: *const c_char) -> *mut c_char {
 pub unsafe extern "C" fn shrincs_free(answer: *mut c_char) {
     if !answer.is_null() {
         drop(CString::from_raw(answer));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bdk_wallet::bitcoin::Witness;
+
+    /// A witness shaped like a P2MR spend through the SHRINCS leaf: a
+    /// signature of the given header and size (plus a sighash byte), a script
+    /// and a control block starting 0xc2.
+    fn witness(signature: Vec<u8>) -> Witness {
+        let mut with_sighash = signature;
+        with_sighash.push(0x00);
+        Witness::from_slice(&[with_sighash, vec![0x51], vec![0xc2, 0x00]])
+    }
+
+    fn stateful(depth: u8, index: u64, len: usize) -> Vec<u8> {
+        let mut s = vec![0u8; len];
+        s[0] = shrincs::scheme::FXMSS_HEIGHT - depth;
+        let size = (depth.min(32) as usize).div_ceil(8);
+        s[17..17 + size].copy_from_slice(&index.to_be_bytes()[8 - size..]);
+        s
+    }
+
+    #[test]
+    fn reads_the_leaf_from_the_signature() {
+        // Compact 1 of 65: one level down, the right-hand leaf, 548 bytes.
+        let first = spend_of(&witness(stateful(1, 1, 548)));
+        assert_eq!((first.kind, first.leaf_depth, first.leaf_index), ("stateful", Some(1), Some(1)));
+        assert_eq!(first.signature_bytes, 549);
+        // Compact 30 of 65: 1,015 bytes.
+        let thirtieth = spend_of(&witness(stateful(30, 1, 1015)));
+        assert_eq!((thirtieth.leaf_depth, thirtieth.leaf_index), (Some(30), Some(1)));
+        // Compact 65 of 65: the left-hand leaf 64 levels down.
+        let last = spend_of(&witness(stateful(64, 0, 1563)));
+        assert_eq!((last.leaf_depth, last.leaf_index), (Some(64), Some(0)));
+        // Stateless: 5,777 bytes.
+        let mut stateless = vec![0u8; shrincs::STATELESS_SIGNATURE_SIZE];
+        stateless[0] = shrincs::scheme::FXMSS_HEIGHT;
+        let spend = spend_of(&witness(stateless));
+        assert_eq!((spend.kind, spend.leaf_depth), ("stateless", None));
     }
 }

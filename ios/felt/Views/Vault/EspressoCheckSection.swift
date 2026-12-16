@@ -529,9 +529,10 @@ private struct EspressoNerdStats: View {
     }
 }
 
-/// A label and its value in Espresso's section. Codes (transaction IDs,
-/// hashes) are set in the mono face and can be selected.
-private struct EspressoFactRow: View {
+/// A label and its value in Espresso's section, and in SHRINCSnet's check.
+/// Codes (transaction IDs, hashes) are set in the mono face and can be
+/// selected.
+struct EspressoFactRow: View {
     let label: String
     let value: String
     var isCode = false
@@ -552,8 +553,9 @@ private struct EspressoFactRow: View {
 // MARK: - Opening and closing
 
 /// A row that opens what is under it: the whole row is the button, with a
-/// chevron that turns. The content fades in as the section grows.
-private struct EspressoDisclosureStyle: DisclosureGroupStyle {
+/// chevron that turns. The content fades in as the section grows. Also opens
+/// SHRINCSnet's Statistics for nerds.
+struct EspressoDisclosureStyle: DisclosureGroupStyle {
     var headerPadding: EdgeInsets
 
     func makeBody(configuration: Configuration) -> some View {

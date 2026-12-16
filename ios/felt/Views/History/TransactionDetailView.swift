@@ -136,18 +136,10 @@ struct TransactionDetailView: View {
             // labels and glyphs up with the block card's words above.
 
             // SHRINCSnet's own second opinion, as Espresso's check is on a
-            // vault's receipts: outside the nerd switch.
+            // vault's receipts, with its Statistics for nerds inside.
             if let shrincsDetails, walletManager.network == .shrincsnet,
                !shrincsDetails.spends.isEmpty || shrincsDetails.paysShrincsAddress {
-                ShrincsnetCheckSection(transaction: transaction, details: shrincsDetails)
-            }
-
-            if let shrincsDetails {
-                NerdDetails {
-                    ShrincsNerdSections(
-                        transaction: transaction, details: shrincsDetails, signing: walletManager.shrincs?.signing
-                    )
-                }
+                ShrincsnetCheckSection(transaction: transaction, details: shrincsDetails, wallet: walletManager.shrincs)
             }
 
             espressoSection

@@ -156,6 +156,17 @@ enum FeltMotion {
     /// stepping, and the blurred mark is not redrawn at the display's full rate.
     static let espressoGlowFrameInterval: TimeInterval = 1.0 / 20
 
+    // MARK: Checked by SHRINCSnet (DESIGN.md, "SHRINCS key figure")
+
+    /// The SHRINCS key figure's path drawing from the signature's leaf up to
+    /// its root, its nodes lighting as it reaches them, after the card has
+    /// begun to open. Ease-in-out, since the path travels: the root lights as
+    /// the draw arrives rather than at the end of a long tail.
+    static let shrincsKeyDraw: Animation = .timingCurve(0.77, 0, 0.175, 1, duration: 0.7).delay(0.2)
+    /// How long a reading that landed while watched shows its lit step
+    /// before the card settles and folds, as Espresso's.
+    static let shrincsnetFoldHold: Duration = .seconds(1.6)
+
     // MARK: Button labels
 
     /// A button's word giving way to another in place ("Copy" to "Copied"):

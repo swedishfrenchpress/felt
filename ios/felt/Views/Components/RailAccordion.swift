@@ -15,8 +15,6 @@ struct RailStep: Identifiable {
     /// Whose step it is, as a small mark before its line, in the line's grey.
     enum Credit {
         case espresso
-        /// SHRINCSnet's own tools: its mark's cyan-blue cell.
-        case shrincsnet
     }
 
     struct Action {
@@ -261,10 +259,6 @@ struct RailAccordion<Surface: View, Extras: View>: View {
                 Group {
                     switch credit {
                     case .espresso: EspressoMark()
-                    case .shrincsnet:
-                        RoundedRectangle(cornerRadius: 11 * 0.28, style: .continuous)
-                            .fill(SignetMark.shrincsnetColor)
-                            .padding(1.5)
                     }
                 }
                 .frame(width: 11, height: 11)

@@ -4,7 +4,7 @@ import Foundation
 /// leaf each Pay-to-Merkle-Root input was spent through. A second opinion that
 /// does not come from felt: the network's explorer reads the transaction with
 /// its own code, through its MCP server's `get_transaction` tool.
-struct ShrincsnetReading: Equatable, Sendable {
+struct ShrincsnetReading: Codable, Equatable, Sendable {
     let height: UInt32?
     let blockTime: Date?
     /// One per P2MR input, as the explorer names its leaf: "pqc (0xc2)",
@@ -90,5 +90,56 @@ struct ShrincsnetLookup: Sendable {
             spends: summary.p2mr?.spends ?? [],
             p2mrOutputs: summary.p2mr?.outputs ?? 0
         )
+    }
+}
+
+/// SHRINCSnet's readings of transactions already in a block, kept on this
+/// phone: such a reading never changes, so a receipt opened again shows it at
+/// once, folded, rather than opening, reading and folding every time. Kept in
+/// Caches, and deleted with the wallet.
+final class ShrincsnetReadingStore: @unchecked Sendable {
+    struct Kept: Codable, Equatable {
+        let reading: ShrincsnetReading
+        let readAt: Date
+    }
+
+    static let shared = ShrincsnetReadingStore()
+
+    private let url: URL
+    private let lock = NSLock()
+    private var kept: [String: Kept]?
+
+    init(url: URL? = nil) {
+        self.url = url ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("shrincsnet-readings.json")
+    }
+
+    func reading(txid: String) -> Kept? {
+        lock.withLock { loaded()[txid] }
+    }
+
+    /// Keeps a reading only once its transaction is in a block.
+    func keep(_ reading: ShrincsnetReading, txid: String, at date: Date = Date()) {
+        guard reading.height != nil else { return }
+        lock.withLock {
+            var all = loaded()
+            all[txid] = Kept(reading: reading, readAt: date)
+            kept = all
+            if let data = try? JSONEncoder().encode(all) { try? data.write(to: url, options: .atomic) }
+        }
+    }
+
+    func forget() {
+        lock.withLock {
+            kept = [:]
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private func loaded() -> [String: Kept] {
+        if let kept { return kept }
+        let read = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([String: Kept].self, from: $0) } ?? [:]
+        kept = read
+        return read
     }
 }

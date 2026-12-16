@@ -134,11 +134,25 @@ public struct ShrincsSpend: Codable, Equatable, Sendable {
     public let signatureBytes: Int
     /// "stateful" or "stateless".
     public let kind: String
+    /// For a stateful signature, its leaf, read from the signature's header:
+    /// how many levels under the root, and its left-to-right index there.
+    public let leafDepth: Int?
+    public let leafIndex: UInt64?
 
-    public init(leaf: String, signatureBytes: Int, kind: String) {
+    public init(leaf: String, signatureBytes: Int, kind: String, leafDepth: Int? = nil, leafIndex: UInt64? = nil) {
         self.leaf = leaf
         self.signatureBytes = signatureBytes
         self.kind = kind
+        self.leafDepth = leafDepth
+        self.leafIndex = leafIndex
+    }
+
+    /// Which of the key's 65 compact signatures this was, from its leaf. In
+    /// felt's unbalanced tree (depth 64), compact signature n is the right-hand
+    /// leaf n levels down, and the 65th is the left-hand leaf 64 levels down.
+    public var compactNumber: Int? {
+        guard kind == "stateful", let leafDepth else { return nil }
+        return leafDepth == 64 && leafIndex == 0 ? 65 : leafDepth
     }
 }
 

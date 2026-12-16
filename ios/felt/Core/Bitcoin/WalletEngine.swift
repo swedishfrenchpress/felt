@@ -328,6 +328,7 @@ actor WalletEngine {
     func deleteStore(at url: URL) {
         Self.removeStore(at: url)
         try? FileManager.default.removeItem(at: ShrincsBackend.cacheURL(for: url))
+        ShrincsnetReadingStore.shared.forget()
     }
 
     private static func load(

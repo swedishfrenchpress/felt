@@ -532,21 +532,42 @@ every spend through the SHRINCS leaf.
 - Under the rows, **Checked by SHRINCSnet**, on the rail accordion Espresso's
   check uses: a second opinion from SHRINCSnet's own tools, not from felt.
   Its steps: checked on this phone (payments out: felt checks the signature
-  against SHRINCSnet's rules before it sends), in a SHRINCSnet block (for a
-  payment out, the network's nodes checked the SHRINCS signature as a rule of
-  the chain), and read by SHRINCSnet's explorer (its MCP server's
-  `get_transaction`: spent through the SHRINCS leaf, 0xc2, or paid to a P2MR
-  address), which lights once it passes. It folds to one line once read; its
-  note says it comes from SHRINCSnet's node and explorer and that the
-  network's consensus code has not been reviewed.
-- Details for nerds, the vault's switch and setting, says what is happening
-  in the vault's own facts (`VaultFactList`): how it was signed (compact or
-  stateless, its size, which of the 65 compact signatures, how many are
-  left), its size beside a Taproot payment with the same inputs and outputs
-  (the ratio is the mark, as the vault's "7×"), and the lock's two leaves and
-  the Tripwire; then links to the draft BIP 363, the Delving design and
-  SHRINCSnet. On a payment in, the first fact says how the next payment will
-  be signed.
+  against SHRINCSnet's rules before it sends; its line names the signature,
+  compact or stateless), in a SHRINCSnet block (its line is the block), and
+  read by SHRINCSnet's explorer (its MCP server's `get_transaction`: spent
+  through the SHRINCS leaf, or paid to a P2MR address), which lights once it
+  passes. Every step is stamped by the clock, as Espresso's are: when it was
+  sent, its block's time, and when the explorer read it. Its lines carry no
+  maker's mark. It folds to one line once read; its note says a SHRINCSnet
+  block takes a spend only once its nodes have checked the signature, and
+  that this comes from SHRINCSnet's node and explorer, whose consensus code
+  has not been reviewed.
+- Its surface is Espresso's card with a soft, still cyan light in its corner,
+  fuller once read and open, when the card takes SHRINCSnet's cyan tint. No
+  light on a reading that did not pass.
+- A reading of a payment in a block is kept on the phone (deleted with the
+  wallet), so the receipt opens folded the next time instead of reading,
+  opening and folding again. A reading that lands while the receipt is open
+  lights its step, holds for 1.6 seconds, then settles and folds in one
+  motion, as Espresso's check does; at once under Reduce Motion.
+- Opened once read, on a payment out: the SHRINCS key figure (DESIGN.md,
+  "SHRINCS key figure"), the key's two trees with the path its signature
+  took. On a payment in there is no figure, since receiving signs nothing.
+  Then a few facts: how it was signed (compact signature n of 65, or
+  stateless), the signature's size, its block, when SHRINCSnet's explorer
+  read it; on a payment in, Paid to and Next signature (compact n of 65, or
+  stateless). Which compact signature a spend was is read from the
+  signature's own header on chain, so it is exact for payments signed
+  anywhere; the counter this phone kept is the fallback.
+- Then **Statistics for nerds**, folded: the payment (transaction ID, block,
+  inputs, outputs, fee rate), the lock (Pay-to-Merkle-Root, the address, leaf
+  0xc2 SHRINCS and leaf 0xc4 P-521, and the Tripwire), the signature (kind,
+  size, leaf, which of the 65 compact signatures and where its leaf is, how
+  many are left), its footprint beside a Taproot payment with the same inputs
+  and outputs, and SHRINCSnet's reading as its explorer names it; links to
+  the draft BIP 363, the Delving design and SHRINCSnet, and a copy of it all
+  as JSON. Then the link to SHRINCSnet's explorer. SHRINCSnet receipts have
+  no Details for nerds switch.
 - The wallet has one address, as SHRINCSnet's own wallet does, so Receive's
   new-address button stays off. A review plans each fee speed without
   signing; only the payment sent is signed, so a review spends no counter.
