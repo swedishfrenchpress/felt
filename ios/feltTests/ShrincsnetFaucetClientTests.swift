@@ -62,6 +62,23 @@ final class ShrincsnetFaucetClientTests: XCTestCase {
         return data
     }
 
+    /// The work for a claim stops when the claim is given up: leaving Receive
+    /// must not leave it running to its answer. 26 bits is tens of millions
+    /// of hashes, far more than the moment this waits.
+    func testTheWorkStopsWhenTheClaimIsGivenUp() async {
+        StubURLProtocol.handler = { request in
+            Self.response(request, 200, #"{"challenge":"felt-test-stop","bits":26}"#)
+        }
+        let client = makeClient()
+        let started = ContinuousClock.now
+        let claim = Task { try? await client.claim(address: "tb1zme") }
+        try? await Task.sleep(for: .milliseconds(200))
+        claim.cancel()
+        let receipt = await claim.value
+        XCTAssertNil(receipt)
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(3))
+    }
+
     /// The same nonces the faucet's own Python solver finds.
     func testSolveMatchesTheFaucetsReferenceSolver() {
         XCTAssertEqual(ShrincsnetFaucetClient.solve(challenge: "felt-test", bits: 12), "1070")

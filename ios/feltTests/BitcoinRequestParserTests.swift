@@ -123,6 +123,28 @@ final class BitcoinRequestParserTests: XCTestCase {
         }
     }
 
+    /// Signet and SHRINCSnet spell their addresses alike, but only
+    /// SHRINCSnet knows Pay-to-Merkle-Root. On Signet such an address is
+    /// refused: nothing there guards coins sent to it.
+    func testSignetRefusesASHRINCSnetAddress() {
+        let payToMerkleRoot = "tb1zwqxwmd4mdh8mzercf5zgz9krrmvm6xapdlp3lufxnk9txfez2wsqqkv4ss"
+        XCTAssertEqual(
+            parse(payToMerkleRoot, network: .signet), .failure(.wrongNetwork(address: .shrincsnet, wallet: .signet))
+        )
+        XCTAssertEqual(
+            BitcoinRequestError.wrongNetwork(address: .shrincsnet, wallet: .signet).message,
+            "This address is for SHRINCSnet. This wallet is on Signet."
+        )
+        XCTAssertEqual(
+            parse(payToMerkleRoot, network: .bitcoin), .failure(.wrongNetwork(address: .shrincsnet, wallet: .bitcoin))
+        )
+        guard case .success = parse(payToMerkleRoot, network: .shrincsnet) else {
+            return XCTFail("SHRINCSnet pays its own addresses")
+        }
+        // An ordinary test address is still Signet's.
+        guard case .success = parse(signetAddress, network: .signet) else { return XCTFail("Signet pays tb1q") }
+    }
+
     func testAddressForAnotherNetworkIsRejected() {
         XCTAssertEqual(
             parse(signetAddress, network: .bitcoin), .failure(.wrongNetwork(address: .test, wallet: .bitcoin))

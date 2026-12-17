@@ -28,10 +28,7 @@ struct ShrincsnetFaucetClient: Sendable {
         if let session {
             self.session = session
         } else {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 15
-            configuration.timeoutIntervalForResource = 20
-            self.session = URLSession(configuration: configuration)
+            self.session = ShrincsnetHTTP.session(requestTimeout: 15, resourceTimeout: 20)
         }
     }
 
@@ -39,9 +36,17 @@ struct ShrincsnetFaucetClient: Sendable {
         let challenge = try await fetchChallenge()
         guard challenge.bits >= 0, challenge.bits <= Self.maxBits else { throw .unreachable }
 
-        let nonce = await Task.detached(priority: .userInitiated) {
+        // Off the caller's thread, and stopped with the caller: leaving
+        // Receive, or changing network, ends the work instead of leaving
+        // it running to its answer.
+        let work = Task.detached(priority: .userInitiated) {
             Self.solve(challenge: challenge.challenge, bits: challenge.bits)
-        }.value
+        }
+        let nonce = await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            work.cancel()
+        }
         guard let nonce, !Task.isCancelled else { throw .unreachable }
 
         var request = URLRequest(url: baseURL.appendingPathComponent("api/claim"))
@@ -121,9 +126,7 @@ struct ShrincsnetFaucetClient: Sendable {
 
     private func send(_ request: URLRequest) async throws(SignetFaucetError) -> (Data, Int) {
         do {
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse else { throw SignetFaucetError.unreachable }
-            return (data, http.statusCode)
+            return try await ShrincsnetHTTP.data(for: request, session: session)
         } catch {
             throw .unreachable
         }

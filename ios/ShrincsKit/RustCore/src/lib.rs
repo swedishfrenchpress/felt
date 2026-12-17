@@ -21,6 +21,7 @@ use bdk_esplora::esplora_client::{self, BlockingClient};
 use bdk_esplora::EsploraExt;
 use bdk_wallet::bitcoin::{Address, Amount, FeeRate, Network, OutPoint, Psbt, Transaction};
 use bdk_wallet::chain::ChainPosition;
+use bdk_wallet::coin_selection::LargestFirstCoinSelection;
 use bdk_wallet::p2mr::{self, p521, MrLeafVersion};
 use bdk_wallet::shrincs::{
     self, FileStateStore, FileStateStoreError, KeyState, ShrincsSigner, SignatureKind, StateStore,
@@ -80,6 +81,10 @@ enum Request {
         #[serde(default)]
         all: bool,
         sat_per_vb: Vec<f64>,
+        /// Coins ("txid:vout") a payment just sent from this phone spends,
+        /// which the server may not list as spent yet. Never built from.
+        #[serde(default)]
+        avoid: Vec<String>,
     },
     /// Signs a planned payment through the SHRINCS leaf. A stateful signature
     /// spends a counter whether or not the payment is ever broadcast.
@@ -386,6 +391,7 @@ fn plan(
     sats: Option<u64>,
     all: bool,
     rates: &[f64],
+    avoid: &[String],
 ) -> Result<Value, String> {
     let keys = account.keys()?;
     let mut wallet = wallet(&keys)?;
@@ -399,7 +405,7 @@ fn plan(
 
     // Payments still on their way in are left alone, as in every felt
     // wallet: they could yet be replaced or dropped. Our own change is not.
-    let on_its_way: Vec<OutPoint> = wallet
+    let mut left_alone: BTreeSet<OutPoint> = wallet
         .list_unspent()
         .filter(|o| !o.chain_position.is_confirmed())
         .filter(|o| {
@@ -410,7 +416,17 @@ fn plan(
         })
         .map(|o| o.outpoint)
         .collect();
-    let inputs = wallet.list_unspent().count().max(1);
+    // Coins a payment sent moments ago already spends: the server may not
+    // list that payment yet, and a second one must not be built from them.
+    left_alone.extend(avoid.iter().filter_map(|text| OutPoint::from_str(text).ok()));
+    let on_its_way: Vec<OutPoint> = left_alone.iter().copied().collect();
+    // The fee allows for the largest signature the payment could need: one
+    // for every coin it could spend, and no more.
+    let inputs = wallet
+        .list_unspent()
+        .filter(|o| !left_alone.contains(&o.outpoint))
+        .count()
+        .max(1);
     let signature_size = signer.max_next_signature_size(inputs).map_err(|e| e.to_string())?;
 
     let mut plans = Vec::new();
@@ -420,7 +436,13 @@ fn plan(
             continue;
         }
         let fee_rate = FeeRate::from_sat_per_kwu((rate * 250.0).ceil() as u64);
-        let mut builder = wallet.build_tx();
+        // Largest coins first, so a payment spends as few coins as it can.
+        // Every coin spent needs its own SHRINCS signature: large, and for a
+        // compact one, a counter used up. It also makes the choice the same
+        // at every fee rate, so the speeds differ by their rate alone. BDK's
+        // default draws coins partly at random, and one speed could pick
+        // two coins where another picked one, and cost twice as much.
+        let mut builder = wallet.build_tx().coin_selection(LargestFirstCoinSelection);
         builder
             .fee_rate(fee_rate)
             .shrincs_signature_size(signature_size)
@@ -448,6 +470,7 @@ fn plan(
                     "txid": psbt.unsigned_tx.compute_txid().to_string(),
                     "fee": fee,
                     "amount": if all { amount } else { sats.unwrap_or(amount) },
+                    "outputs": psbt.unsigned_tx.output.len(),
                 }));
             }
             Err(e) => {
@@ -507,9 +530,11 @@ fn sign_psbt(account: &Account, psbt: &str) -> Result<Value, String> {
     }
     let fee = psbt.fee().map_err(|e| e.to_string())?.to_sat();
     let tx = psbt.extract_tx().map_err(|e| e.to_string())?;
+    let inputs: Vec<String> = tx.input.iter().map(|i| i.previous_output.to_string()).collect();
     let store = account.store()?;
     Ok(json!({
         "txid": tx.compute_txid().to_string(),
+        "inputs": inputs,
         "hex": bdk_wallet::bitcoin::consensus::encode::serialize_hex(&tx),
         "fee": fee,
         "vsize": tx.vsize(),
@@ -528,8 +553,8 @@ pub fn handle(request: &str) -> Value {
         Ok(Request::Describe { account }) => describe(&account),
         Ok(Request::Register { account }) => register(&account),
         Ok(Request::Sync { account, server }) => sync_answer(&account, &server),
-        Ok(Request::Plan { account, server, to, sats, all, sat_per_vb }) => {
-            plan(&account, &server, &to, sats, all, &sat_per_vb)
+        Ok(Request::Plan { account, server, to, sats, all, sat_per_vb, avoid }) => {
+            plan(&account, &server, &to, sats, all, &sat_per_vb, &avoid)
         }
         Ok(Request::SignPsbt { account, psbt }) => sign_psbt(&account, &psbt),
     };

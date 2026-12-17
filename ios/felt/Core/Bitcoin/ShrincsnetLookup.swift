@@ -16,6 +16,13 @@ struct ShrincsnetReading: Codable, Equatable, Sendable {
     var spentThroughSHRINCS: Bool {
         !spends.isEmpty && spends.allSatisfy { $0.hasPrefix("pqc") }
     }
+
+    /// The reading can no longer change: its transaction is in a block, and,
+    /// for a payment out, the explorer has said how its coins were spent. A
+    /// block with no spend read yet is the explorer not having got to it.
+    func isFinal(outgoing: Bool) -> Bool {
+        height != nil && (!outgoing || !spends.isEmpty)
+    }
 }
 
 struct ShrincsnetLookup: Sendable {
@@ -27,10 +34,7 @@ struct ShrincsnetLookup: Sendable {
         if let session {
             self.session = session
         } else {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 20
-            configuration.timeoutIntervalForResource = 30
-            self.session = URLSession(configuration: configuration)
+            self.session = ShrincsnetHTTP.session(requestTimeout: 20, resourceTimeout: 30)
         }
     }
 
@@ -46,9 +50,9 @@ struct ShrincsnetLookup: Sendable {
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
         request.httpBody = data
-        guard let (answer, response) = try? await session.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return Self.read(answer)
+        guard let (answer, status) = try? await ShrincsnetHTTP.data(for: request, session: session),
+              status == 200 else { return nil }
+        return Self.read(ShrincsnetHTTP.json(fromMCP: answer))
     }
 
     /// Reads the tool's answer: its text is JSON with a `summary` holding the
@@ -118,7 +122,8 @@ final class ShrincsnetReadingStore: @unchecked Sendable {
         lock.withLock { loaded()[txid] }
     }
 
-    /// Keeps a reading only once its transaction is in a block.
+    /// Keeps a reading only once its transaction is in a block. The caller
+    /// keeps only a reading that `isFinal`.
     func keep(_ reading: ShrincsnetReading, txid: String, at date: Date = Date()) {
         guard reading.height != nil else { return }
         lock.withLock {

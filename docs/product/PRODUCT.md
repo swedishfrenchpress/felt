@@ -538,15 +538,19 @@ every spend through the SHRINCS leaf.
   through the SHRINCS leaf, or paid to a P2MR address), which lights once it
   passes. Every step is stamped by the clock, as Espresso's are: when it was
   sent, its block's time, and when the explorer read it. Its lines carry no
-  maker's mark. It folds to one line once read; its note says a SHRINCSnet
-  block takes a spend only once its nodes have checked the signature, and
-  that this comes from SHRINCSnet's node and explorer, whose consensus code
-  has not been reviewed.
+  maker's mark. It folds to one line once the payment is in a block and
+  read: until its block the card stays open, since a payment no block holds
+  has not been through the check the card is named for. A reading that does
+  not pass settles at once. Its note says a SHRINCSnet block takes a spend
+  only once its nodes have checked the signature, and that this comes from
+  SHRINCSnet's node and explorer, whose consensus code has not been
+  reviewed.
 - Its surface is Espresso's card with a soft, still cyan light in its corner,
   fuller once read and open, when the card takes SHRINCSnet's cyan tint. No
   light on a reading that did not pass.
-- A reading of a payment in a block is kept on the phone (deleted with the
-  wallet), so the receipt opens folded the next time instead of reading,
+- A reading that can no longer change (its payment in a block and, for a
+  payment out, its spend read) is kept on the phone and deleted with the
+  wallet, so the receipt opens folded the next time instead of reading,
   opening and folding again. A reading that lands while the receipt is open
   lights its step, holds for 1.6 seconds, then settles and folds in one
   motion, as Espresso's check does; at once under Reduce Motion.
@@ -572,20 +576,45 @@ every spend through the SHRINCS leaf.
   new-address button stays off. A review plans each fee speed without
   signing; only the payment sent is signed, so a review spends no counter.
   Payments still on their way in are not spent, as in every felt wallet.
+  A payment spends the largest coins first, so as few as it can: every coin
+  spent needs its own SHRINCS signature, and a compact one uses up a
+  counter. The choice is the same at every speed, so speeds differ by their
+  fee rate alone. Coins a payment sent in the last two minutes already spends are not built
+  from either, even if the server does not list that payment yet: a second
+  payment from them would be refused, and its counter wasted. A plan needs
+  the server; when it cannot be reached, Review says so and offers Try
+  Again.
+- A payment to the wallet's own address only takes its fee from the balance,
+  and its row keeps the amount that was asked for: on the chain such a
+  payment and its change look the same, so only the phone that sent it knows
+  which was which. A payment waiting for its block keeps the date the wallet
+  first gave it.
+- Signet refuses a SHRINCSnet address (`tb1z`) as being for SHRINCSnet. The
+  two networks spell their addresses alike, but only SHRINCSnet knows
+  Pay-to-Merkle-Root, and on Signet nothing would guard coins sent to one.
 - The keys come from the wallet's words through HKDF-SHA256 (salt
   `felt shrincsnet account v1`, info `shrincs` for 48 bytes and `p521` for
   32), so the words bring the coins back.
 - The SHRINCS key's counter of compact (stateful) signatures, 65 in all, lives
   in Application Support's `shrincs-state`, kept out of backups, and is
   written before each signature. It is started only when the app makes new
-  words. Words restored or entered from elsewhere may have signed on another
-  phone, so their key signs statelessly (5,777 bytes), as SHRINCS requires.
+  words, and only in a build that offers SHRINCSnet: in any other, the words
+  are never handed to the SHRINCS engine. Words restored or entered from
+  elsewhere may have signed on another phone, so their key signs
+  statelessly (5,777 bytes), as SHRINCS requires. The counters are deleted
+  with the wallet, so nothing named after its key stays on the phone, and
+  words restored on the same phone sign statelessly too.
 - Ordinary coins a wallet got on SHRINCSnet before this (to `tb1q`
   addresses) are not shown or spent.
 - The engine is `ios/ShrincsKit`: Rust on SHRINCSnet's fork of BDK
   (`bdk_shrincs`), built with `ShrincsKit/build-xcframework.sh` before the
   app builds. On SHRINCSnet, `WalletEngine` hands every call to it in BDK's
-  place.
+  place. The library is sealed when it is built: it carries its own copies
+  of code BDK's library carries too, and only the two functions Swift calls
+  can be seen from outside it, so the wallet's own BDK never runs code built
+  for SHRINCSnet. Its calls to the server run as BDK's rounds do: off Swift's
+  shared threads, and given up on past the round's deadline. Its licences
+  are in Settings, Licenses.
 
 The network choice is remembered across launches. Each network has its own
 store and its own server setting; the seed is the same on all of them. An

@@ -12,8 +12,8 @@ struct ShrincsnetBroadcaster: Sendable {
     static let shared = ShrincsnetBroadcaster()
 
     enum Answer: Equatable, Sendable {
-        /// The node has it: just now, or already.
-        case accepted(txid: String)
+        /// The node has it: just now, with its txid, or already.
+        case accepted(txid: String?)
         /// The node refused it, and said why.
         case rejected(String)
         /// No answer that says either way.
@@ -26,10 +26,7 @@ struct ShrincsnetBroadcaster: Sendable {
         if let session {
             self.session = session
         } else {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 20
-            configuration.timeoutIntervalForResource = 30
-            self.session = URLSession(configuration: configuration)
+            self.session = ShrincsnetHTTP.session(requestTimeout: 20, resourceTimeout: 30)
         }
     }
 
@@ -48,12 +45,18 @@ struct ShrincsnetBroadcaster: Sendable {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return .unknown }
         request.httpBody = data
 
-        guard let (answer, response) = try? await session.data(for: request),
-              let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+        guard let (answer, status) = try? await ShrincsnetHTTP.data(for: request, session: session),
+              status == 200 else {
             return .unknown
         }
-        return Self.read(answer)
+        return Self.read(ShrincsnetHTTP.json(fromMCP: answer))
     }
+
+    /// How Bitcoin Core words a refusal of a transaction it already has: in
+    /// its mempool, or in a block.
+    private static let alreadyHas = [
+        "txn-already-in-mempool", "txn-already-known", "already in block chain", "already in utxo set",
+    ]
 
     /// Reads the tool's answer: `{"result": {"content": [{"text": ...}], "isError": ...}}`.
     /// A success's text is JSON with the `txid`. A failure's text names the
@@ -78,6 +81,9 @@ struct ShrincsnetBroadcaster: Sendable {
             }
             return .accepted(txid: success.txid)
         }
+        // The node saying it has the transaction already is the node having it.
+        let said = text.lowercased()
+        if Self.alreadyHas.contains(where: said.contains) { return .accepted(txid: nil) }
         if let range = text.range(of: #"API 4\d\d"#, options: .regularExpression),
            !text[range].hasSuffix("408"), !text[range].hasSuffix("429") {
             return .rejected(text)

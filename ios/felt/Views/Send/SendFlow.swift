@@ -349,6 +349,14 @@ final class SendFlow: ObservableObject {
             }
             let results = await wallet.prepareSend(address: destination.address, amount: amount, rates: rates)
             guard !Task.isCancelled, let self, !self.hasCommitted else { return }
+            // On SHRINCSnet a payment is built from a look at the chain, so
+            // building one can fail for want of the server. That is the
+            // fees not being there: nothing is kept, and Try Again is offered.
+            if !results.isEmpty, results.values.allSatisfy({ $0.isServerUnreachable }) {
+                self.isLoadingFees = false
+                self.feesUnavailable = true
+                return
+            }
             self.prepared = results
             self.preparedAmount = amount
             self.isLoadingFees = false
@@ -486,5 +494,13 @@ final class SendFlow: ObservableObject {
         step = .review
         commitAllowedAt = Date().addingTimeInterval(Self.commitGuard)
         loadFees(for: amount)
+    }
+}
+
+private extension Result where Success == PreparedSend, Failure == WalletError {
+    /// Building the payment failed because the server could not be asked.
+    var isServerUnreachable: Bool {
+        if case .failure(.serverUnreachable) = self { return true }
+        return false
     }
 }

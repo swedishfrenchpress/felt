@@ -10,8 +10,11 @@ import UIKit
 /// left; the payment in a SHRINCSnet block, which means the network's nodes
 /// checked its SHRINCS signature as a rule of the chain; and SHRINCSnet's
 /// explorer reading, with its own code, which leaf it was spent through.
-/// While it is under way the card is open; once read, its last step lights,
-/// and a moment later it settles and folds to one line, as Espresso's does.
+/// While it is under way the card is open, and it is under way until the
+/// payment is in a block: a payment the explorer has read but no block holds
+/// yet has not been through the check the card is named for. Once it is in a
+/// block and read, its last step lights, and a moment later the card settles
+/// and folds to one line, as Espresso's does.
 /// Opened by hand, it holds, on a payment out, the key's two trees with
 /// the path its signature took (`ShrincsKeyFigure`); then a few facts,
 /// Statistics for nerds and a link to SHRINCSnet's explorer, laid out as
@@ -39,7 +42,9 @@ struct ShrincsnetCheckSection: View {
         self.transaction = transaction
         self.details = details
         self.wallet = wallet
+        // Only a reading that can no longer change is taken as kept.
         let kept = ShrincsnetReadingStore.shared.reading(txid: transaction.id)
+            .flatMap { $0.reading.isFinal(outgoing: !details.spends.isEmpty) ? $0 : nil }
         wasKept = kept != nil
         _reading = State(initialValue: kept?.reading)
         _readAt = State(initialValue: kept?.readAt)
@@ -48,7 +53,16 @@ struct ShrincsnetCheckSection: View {
     }
 
     private var isOutgoing: Bool { !details.spends.isEmpty }
-    private var settled: Bool { readingStep.mark == .done || readingStep.mark == .failed }
+
+    /// Read, and in a block; or read as something that does not pass, which
+    /// a block would not change.
+    private var settled: Bool {
+        switch readingStep.mark {
+        case .failed: true
+        case .done: blockStep.mark == .done
+        case .future, .running: false
+        }
+    }
 
     var body: some View {
         RailAccordion(
@@ -56,7 +70,7 @@ struct ShrincsnetCheckSection: View {
             settled: settled && shown,
             folded: folded,
             settledLine: summary,
-            settledPassed: readingStep.mark == .done,
+            settledPassed: isChecked,
             steps: { _ in steps },
             footnote: "A SHRINCSnet block takes a spend only once its nodes have checked its SHRINCS signature. From SHRINCSnet's own node and explorer, not from felt; its consensus code has not been reviewed.",
             identifier: "shrincsnet-check",
@@ -98,6 +112,9 @@ struct ShrincsnetCheckSection: View {
         guard !wasKept || reading == nil else { return }
         isLooking = true
         let answer = await ShrincsnetLookup.shared.reading(txid: transaction.id)
+        // Looked at again because the payment reached a block: that look
+        // says what this one, cut short, could not.
+        guard !Task.isCancelled else { return }
         let date = Date()
         withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade) {
             isLooking = false
@@ -107,8 +124,13 @@ struct ShrincsnetCheckSection: View {
                 readAt = date
             }
         }
-        guard let answer else { return }
-        ShrincsnetReadingStore.shared.keep(answer, txid: transaction.id, at: date)
+        if let answer, answer.isFinal(outgoing: isOutgoing) {
+            ShrincsnetReadingStore.shared.keep(answer, txid: transaction.id, at: date)
+        }
+        // From here on it is about what is known now, from this look or an
+        // earlier one: a payment read before its block settles when the
+        // wallet learns of the block, even if this look could not reach
+        // SHRINCSnet.
         // Read while watched, as Espresso's check: the step lights, holds,
         // then the card settles and folds in one motion. What is under the
         // rail, the figure too, is drawn when it is opened by hand. Under
@@ -134,7 +156,7 @@ struct ShrincsnetCheckSection: View {
 
     // MARK: - Surface
 
-    private var isChecked: Bool { readingStep.mark == .done }
+    private var isChecked: Bool { settled && readingStep.mark == .done }
 
     /// As Espresso's: a neutral card with a soft, still cyan light in its
     /// corner, fuller once read and open, when the card takes SHRINCSnet's
@@ -285,7 +307,7 @@ struct ShrincsnetCheckSection: View {
         guard reading != nil else { return nil }
         let step = readingStep
         guard step.mark == .done else { return step.line }
-        let block = (reading?.height).map { ", block \($0.formatted())" } ?? ""
+        let block = (reading?.height ?? transaction.confirmedHeight).map { ", block \($0.formatted())" } ?? ""
         return (isOutgoing ? "Spent through the SHRINCS leaf" : "Paid to a P2MR address") + block
     }
 }

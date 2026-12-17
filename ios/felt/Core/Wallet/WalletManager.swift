@@ -81,7 +81,9 @@ final class WalletManager: ObservableObject {
     /// unfinished restore) is running on an empty local store.
     @Published private(set) var isScanningHistory = false
 
-    @Published private(set) var network: BitcoinNetwork
+    @Published private(set) var network: BitcoinNetwork {
+        didSet { PaymentNotifier.shared.network = network.rawValue }
+    }
 
     /// The Esplora server the wallet asks about its addresses.
     @Published private(set) var serverURL: String
@@ -184,6 +186,7 @@ final class WalletManager: ObservableObject {
         self.storeDirectory = storeDirectory
         let network = Self.launchNetwork(settingsStore: settingsStore)
         self.network = network
+        PaymentNotifier.shared.network = network.rawValue
         self.serverURL = IntegrationTestConfig.serverURL
             ?? Self.validatedStoredServerURL(for: network, settingsStore: settingsStore)
     }
@@ -345,12 +348,16 @@ final class WalletManager: ObservableObject {
     }
 
     private func openEngine(mnemonic: String, freshSeed: Bool) async throws {
+        let session = walletSession
         let opened = try await engine.open(
             mnemonic: mnemonic,
             network: network,
             storage: .sqlite(storeURL(for: network)),
             serverURL: serverURL
         )
+        // The wallet was moved to another network, replaced or deleted while
+        // this one was being opened: what was opened is not shown.
+        guard walletSession == session else { throw WalletError.notInitialized }
         if freshSeed {
             // A new seed has no history to look for.
             needsFullScan = false
@@ -447,6 +454,7 @@ final class WalletManager: ObservableObject {
         for network in BitcoinNetwork.allCases {
             await engine.deleteStore(at: storeURL(for: network))
         }
+        forgetShrincsnet()
         clearWalletDefaults()
         resetPublishedWallet()
 
@@ -498,6 +506,7 @@ final class WalletManager: ObservableObject {
         for network in BitcoinNetwork.allCases {
             await engine.deleteStore(at: storeURL(for: network))
         }
+        forgetShrincsnet()
         clearWalletDefaults()
         VaultManager.shared.clearAll()
         PaymentNotifier.shared.forgetAll()
@@ -512,6 +521,14 @@ final class WalletManager: ObservableObject {
         needsOnboarding = true
         isInitialized = true
         isRuntimeReady = true
+    }
+
+    /// What the phone keeps for the wallet on SHRINCSnet beside its store,
+    /// gone with the wallet: its SHRINCS counters, and SHRINCSnet's readings
+    /// of its payments.
+    private func forgetShrincsnet() {
+        ShrincsKeys.forgetCounters()
+        ShrincsnetReadingStore.shared.forget()
     }
 
     /// The open wallet is going away. From here on nothing asked of the
@@ -1030,21 +1047,31 @@ final class WalletManager: ObservableObject {
 
     /// Moves the wallet to another network, with that network's own store and
     /// server. The seed stays the same. Offered in Settings in every build.
+    ///
+    /// Two choices made one straight after the other must end on the second.
+    /// So the network is changed before anything is waited for: a second
+    /// choice then sees the first, and the first, finding the wallet has
+    /// moved on while it waited, stops without opening, showing or reporting
+    /// anything.
     func setNetwork(_ newNetwork: BitcoinNetwork) async {
         guard newNetwork != network, BitcoinNetwork.available.contains(newNetwork),
               let mnemonic else { return }
         endWalletSession()
+        let session = walletSession
         VaultManager.shared.clearMemoryCache()
-        await engine.close()
         network = newNetwork
         settingsStore.network = newNetwork.rawValue
         serverURL = Self.validatedStoredServerURL(for: newNetwork, settingsStore: settingsStore)
         pinnedReceiveIndex = nil
         resetPublishedWallet()
+        await engine.close()
+        guard walletSession == session else { return }
         do {
             try await openEngine(mnemonic: mnemonic, freshSeed: false)
+            guard walletSession == session else { return }
             startSyncing()
         } catch {
+            guard walletSession == session else { return }
             errorMessage = error.userFacingWalletMessage
         }
     }

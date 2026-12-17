@@ -308,14 +308,21 @@ actor WalletEngine {
         return Opened(snapshot: backend.snapshot(), createdStore: !backend.hasCache)
     }
 
-    /// One look at the chain for the SHRINCS wallet.
-    private func shrincsRound(_ backend: ShrincsBackend) async throws -> WalletSnapshot {
+    /// One look at the chain for the SHRINCS wallet, as a round with BDK's
+    /// server goes: asked off the actor on the server queue, given up on
+    /// past `base` so a server that stalls cannot hold the wallet's turn,
+    /// and not asked again while a round given up on still runs against it.
+    private func shrincsRound(_ backend: ShrincsBackend, within base: Duration) async throws -> WalletSnapshot {
         let turn = try await takeTurn()
         defer { endTurn(turn) }
         guard let serverURL else { throw WalletError.notInitialized }
+        guard !leftRunning.contains(serverURL) else { throw WalletError.serverUnreachable }
+        let account = backend.account
         let sync: ShrincsSync
         do {
-            sync = try await backend.account.sync(server: serverURL)
+            sync = try await Self.askServer(within: shrincsDeadline(base, server: serverURL)) {
+                try account.syncBlocking(server: serverURL)
+            }
         } catch {
             throw WalletError.serverUnreachable
         }
@@ -324,11 +331,17 @@ actor WalletEngine {
         return backend.snapshot()
     }
 
+    /// A round's deadline for the SHRINCS wallet, which has one address.
+    private func shrincsDeadline(_ base: Duration, server: String) -> RoundDeadline {
+        RoundDeadline(base: base, asked: ScriptCount()) { [leftRunning] running in
+            leftRunning.note(server, running: running)
+        }
+    }
+
     /// Deletes a network's store from disk. The wallet must be closed first.
     func deleteStore(at url: URL) {
         Self.removeStore(at: url)
         try? FileManager.default.removeItem(at: ShrincsBackend.cacheURL(for: url))
-        ShrincsnetReadingStore.shared.forget()
     }
 
     private static func load(
@@ -552,7 +565,7 @@ actor WalletEngine {
     /// Looks for the wallet's coins from scratch, stopping after 20 unused
     /// addresses in a row. For a restored seed.
     func fullScan() async throws -> WalletSnapshot {
-        if let shrincs { return try await shrincsRound(shrincs) }
+        if let shrincs { return try await shrincsRound(shrincs, within: Self.scanDeadline) }
         return try await serverRound(
             within: Self.scanDeadline,
             asking: { try $0.startFullScan().inspectSpksForAllKeychains(inspector: $1).build() },
@@ -568,7 +581,7 @@ actor WalletEngine {
 
     /// Asks the server about every address the wallet has handed out.
     func sync() async throws -> WalletSnapshot {
-        if let shrincs { return try await shrincsRound(shrincs) }
+        if let shrincs { return try await shrincsRound(shrincs, within: Self.syncDeadline) }
         return try await serverRound(
             within: Self.syncDeadline,
             asking: { try $0.startSyncWithRevealedSpks().inspectSpks(inspector: $1).build() },
@@ -581,7 +594,7 @@ actor WalletEngine {
     /// Asks the server about one receive address only: the Receive tab's
     /// frequent check while its QR is on screen.
     func syncAddress(index: UInt32) async throws -> WalletSnapshot {
-        if let shrincs { return try await shrincsRound(shrincs) }
+        if let shrincs { return try await shrincsRound(shrincs, within: Self.addressDeadline) }
         return try await serverRound(
             within: Self.addressDeadline,
             asking: {
@@ -1199,20 +1212,33 @@ actor WalletEngine {
         }
         let speeds = FeeSpeed.allCases
         let sats: UInt64? = if case .exact(let value) = amount { value } else { nil }
+        let turn = session
+        let account = backend.account
+        let satPerVb = speeds.map { Double(rates.satPerKwu($0)) / 250 }
+        // Coins a payment sent moments ago already spends are left alone,
+        // even if the server does not list that payment yet.
+        let avoid = backend.coinsToAvoid()
         let plans: [ShrincsPlan]
         do {
-            plans = try await backend.account.plan(
-                to: canonical, sats: sats,
-                satPerVb: speeds.map { Double(rates.satPerKwu($0)) / 250 }, server: serverURL
-            )
+            guard !leftRunning.contains(serverURL) else { throw WalletError.serverUnreachable }
+            plans = try await Self.askServer(within: shrincsDeadline(Self.syncDeadline, server: serverURL)) {
+                try account.planBlocking(
+                    to: canonical, sats: sats, satPerVb: satPerVb, server: serverURL, avoid: avoid
+                )
+            }
         } catch {
             for speed in speeds { results[speed] = .failure(.serverUnreachable) }
+            return results
+        }
+        // The wallet was closed or replaced while the server was asked.
+        guard session == turn, shrincs === backend else {
+            for speed in speeds { results[speed] = .failure(.notInitialized) }
             return results
         }
         for (speed, plan) in zip(speeds, plans) {
             if let psbt = plan.psbt, let txid = plan.txid, let fee = plan.fee, let paid = plan.amount {
                 let send = PreparedSend(id: UUID(), address: canonical, amount: paid, fee: fee, txid: txid)
-                backend.prepared[send.id] = (psbt, send)
+                backend.prepared[send.id] = (psbt, send, plan.outputs)
                 results[speed] = .success(send)
             } else {
                 switch plan.error {
@@ -1236,19 +1262,41 @@ actor WalletEngine {
         } catch {
             throw WalletError.signingFailed
         }
-        let answer = await ShrincsnetBroadcaster.shared.send(signed.raw)
+        // The wallet was deleted or replaced while its payment was signed:
+        // nothing is handed to the network for a wallet that is gone.
+        guard session == turn, shrincs === backend else { throw WalletError.notInitialized }
+        var answer = await ShrincsnetBroadcaster.shared.send(signed.raw)
+        guard session == turn, shrincs === backend else { throw WalletError.notInitialized }
+        if case .unknown = answer, let serverURL, await Self.serverHas(txid: signed.txid, server: serverURL) {
+            answer = .accepted(txid: signed.txid)
+        }
         guard session == turn, shrincs === backend else { throw WalletError.notInitialized }
         switch answer {
         case .rejected:
+            // The signature was made, so its counter is spent.
+            backend.noteSigning(signed.signing)
             throw WalletError.broadcastRejected
         case .accepted:
-            backend.admit(signed, send: entry.send)
+            backend.admit(signed, send: entry.send, outputs: entry.outputs)
             return .sent(txid: signed.txid)
         case .unknown:
             // It may have arrived: kept as pending, never sent twice.
-            backend.admit(signed, send: entry.send)
+            backend.admit(signed, send: entry.send, outputs: entry.outputs)
             return .unconfirmed(txid: signed.txid)
         }
+    }
+
+    /// Whether the server has a transaction, asked a few times over a few
+    /// seconds: for a payment whose hand-over ended without a clear answer.
+    /// The transaction itself is asked for, which a server answers only when
+    /// it has it; its status alone is answered for any txid.
+    private static func serverHas(txid: String, server: String) async -> Bool {
+        guard let url = URL(string: server + "/tx/" + txid) else { return false }
+        for attempt in 0..<3 {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(1500)) }
+            if let answer = try? await fetch(url), answer.statusCode == 200 { return true }
+        }
+        return false
     }
 
     /// Drops the transactions built for a review that was closed.
@@ -1311,21 +1359,11 @@ actor WalletEngine {
 
     private enum BroadcastAnswer: Sendable { case accepted, rejected, unknown }
 
-    /// Hands the transaction to the network, once, the way the network takes
-    /// it: through its Esplora server, or on SHRINCSnet, whose server does not
-    /// take broadcasts, through `ShrincsnetBroadcaster`.
+    /// Hands the transaction to the network, once, through its Esplora
+    /// server. SHRINCSnet's payments never come here: `broadcastShrincs`
+    /// hands them over, since its server does not take broadcasts.
     private func hand(_ transaction: Transaction, to client: EsploraClient) async throws -> BroadcastAnswer {
-        guard network == .shrincsnet else {
-            return try await Self.askServer { Self.send(transaction, with: client) }
-        }
-        switch await ShrincsnetBroadcaster.shared.send(transaction.serialize()) {
-        case .accepted:
-            return .accepted
-        case .rejected:
-            return .rejected
-        case .unknown:
-            return try await Self.askServer { Self.serverHas(transaction, client: client) } ? .accepted : .unknown
-        }
+        try await Self.askServer { Self.send(transaction, with: client) }
     }
 
     /// Hands the transaction to the server, once, and says what is known of

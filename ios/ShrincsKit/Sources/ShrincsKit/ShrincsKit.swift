@@ -5,8 +5,11 @@ import Foundation
 /// SHRINCS leaf and a P-521 leaf, spent through the SHRINCS leaf.
 ///
 /// It is its two key seeds and the directory where the SHRINCS signing
-/// counter lives. Every call blocks in Rust, so each runs off the
-/// caller's thread.
+/// counter lives. Every call blocks in Rust, and the two that ask the server
+/// block for as long as it takes to answer. The `async` calls run on a queue
+/// of their own, never on Swift's shared threads, which are few and must not
+/// be held by a slow server. The `Blocking` ones are for a caller that
+/// brings its own queue and deadline.
 public struct ShrincsAccount: Sendable {
     /// 48 bytes: the SHRINCS key's seed.
     public let shrincsSeed: Data
@@ -42,13 +45,38 @@ public struct ShrincsAccount: Sendable {
         try await call(["op": "sync", "server": server])
     }
 
+    /// `sync`, on the caller's thread: blocks until the server has answered.
+    public func syncBlocking(server: String) throws -> ShrincsSync {
+        try ask(["op": "sync", "server": server])
+    }
+
     /// Builds, without signing, one payment for each fee rate. `sats` nil
-    /// sends everything, less the fee. Spends no counter.
-    public func plan(to address: String, sats: UInt64?, satPerVb: [Double], server: String) async throws -> [ShrincsPlan] {
-        var request: [String: Any] = ["op": "plan", "server": server, "to": address, "sat_per_vb": satPerVb]
-        if let sats { request["sats"] = sats } else { request["all"] = true }
-        let answer: PlanAnswer = try await call(request)
+    /// sends everything, less the fee. Spends no counter. `avoid` names coins
+    /// ("txid:vout") a payment just sent already spends, which the server
+    /// may not list as spent yet: nothing is built from them.
+    public func plan(
+        to address: String, sats: UInt64?, satPerVb: [Double], server: String, avoid: [String] = []
+    ) async throws -> [ShrincsPlan] {
+        let answer: PlanAnswer = try await call(Self.planRequest(address, sats, satPerVb, server, avoid))
         return answer.plans
+    }
+
+    /// `plan`, on the caller's thread: blocks until the server has answered.
+    public func planBlocking(
+        to address: String, sats: UInt64?, satPerVb: [Double], server: String, avoid: [String] = []
+    ) throws -> [ShrincsPlan] {
+        let answer: PlanAnswer = try ask(Self.planRequest(address, sats, satPerVb, server, avoid))
+        return answer.plans
+    }
+
+    private static func planRequest(
+        _ address: String, _ sats: UInt64?, _ satPerVb: [Double], _ server: String, _ avoid: [String]
+    ) -> [String: Any] {
+        var request: [String: Any] = [
+            "op": "plan", "server": server, "to": address, "sat_per_vb": satPerVb, "avoid": avoid,
+        ]
+        if let sats { request["sats"] = sats } else { request["all"] = true }
+        return request
     }
 
     /// Signs a planned payment through the SHRINCS leaf. A stateful
@@ -57,20 +85,41 @@ public struct ShrincsAccount: Sendable {
         try await call(["op": "sign_psbt", "psbt": psbt])
     }
 
-    private func call<Answer: Decodable>(_ fields: [String: Any]) async throws -> Answer {
+    /// Where the blocking calls run when the caller brings no queue.
+    private static let queue = DispatchQueue(
+        label: "com.swedishfrenchpress.felt.shrincs-core", qos: .userInitiated, attributes: .concurrent
+    )
+
+    private func call<Answer: Decodable & Sendable>(_ fields: [String: Any]) async throws -> Answer {
+        let text = try request(fields)
+        return try await withCheckedThrowingContinuation { continuation in
+            Self.queue.async {
+                continuation.resume(with: Result { try Self.answer(to: text) })
+            }
+        }
+    }
+
+    private func ask<Answer: Decodable>(_ fields: [String: Any]) throws -> Answer {
+        try Self.answer(to: request(fields))
+    }
+
+    private func request(_ fields: [String: Any]) throws -> String {
         var request = fields
         request["shrincs_seed"] = shrincsSeed.hex
         request["p521_seed"] = p521Seed.hex
         request["state_dir"] = stateDirectory.path
         let body = try JSONSerialization.data(withJSONObject: request)
         guard let text = String(data: body, encoding: .utf8) else { throw ShrincsError("request") }
-        let answer: Data = await Task.detached(priority: .userInitiated) {
-            text.withCString { pointer in
-                guard let raw = shrincs_call(pointer) else { return Data() }
-                defer { shrincs_free(raw) }
-                return Data(String(cString: raw).utf8)
-            }
-        }.value
+        return text
+    }
+
+    /// Blocks in Rust until the core has answered.
+    private static func answer<Answer: Decodable>(to text: String) throws -> Answer {
+        let answer: Data = text.withCString { pointer in
+            guard let raw = shrincs_call(pointer) else { return Data() }
+            defer { shrincs_free(raw) }
+            return Data(String(cString: raw).utf8)
+        }
         let envelope = try JSONDecoder.shrincs.decode(Envelope<Answer>.self, from: answer)
         if let ok = envelope.ok { return ok }
         throw ShrincsError(envelope.error ?? "no answer")
@@ -186,6 +235,8 @@ public struct ShrincsPlan: Decodable, Equatable, Sendable {
     public let txid: String?
     public let fee: UInt64?
     public let amount: UInt64?
+    /// How many outputs the payment has: one when it sends everything.
+    public let outputs: Int?
     /// "insufficient_funds", "dust", "failed" or a rate problem.
     public let error: String?
 }
@@ -193,6 +244,8 @@ public struct ShrincsPlan: Decodable, Equatable, Sendable {
 public struct ShrincsSigned: Decodable, Equatable, Sendable {
     public let txid: String
     public let hex: String
+    /// The coins it spends, each as "txid:vout".
+    public let inputs: [String]
     public let fee: UInt64
     public let vsize: UInt64
     /// One per input: "stateful" or "stateless".

@@ -448,7 +448,8 @@ struct MainWalletView: View {
                 // The room left under the vault's row, so the picture sits in
                 // the middle of it and not pushed down against the tab bar.
                 .containerRelativeFrame(.vertical) { height, _ in
-                    max(height - Self.vaultSectionHeight, 280)
+                    // SHRINCSnet has no vault row to leave room for.
+                    max(height - (walletManager.network.hasVault ? Self.vaultSectionHeight : 0), 280)
                 }
                 .padding(.horizontal, 16)
             } else {
