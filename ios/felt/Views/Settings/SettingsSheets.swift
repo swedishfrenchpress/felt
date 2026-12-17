@@ -633,14 +633,18 @@ struct NetworkSheet: View {
             }
         } label: {
             HStack(spacing: 12) {
+                // The words take all the width the check leaves them. With a
+                // Spacer beside them instead, the row split its spare width
+                // between the two, and a summary broke its line early.
                 VStack(alignment: .leading, spacing: 2) {
                     Text(network.displayName)
                         .font(.body.weight(.semibold))
                     Text(Self.summary(network))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "checkmark")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Color.accentColor)
