@@ -138,6 +138,21 @@ private enum LicenseTexts {
             """
         ),
         ThirdPartyLicense(
+            id: "shrincsnet-bdk",
+            name: "SHRINCSnet's Bitcoin Dev Kit",
+            licenseSummary: "MIT or Apache License 2.0",
+            notice: """
+            SHRINCSnet's fork of Bitcoin Dev Kit's wallet (bdk_wallet, with bdk_shrincs and bdk_p521), which plans and signs the wallet's payments on SHRINCSnet.
+            https://github.com/shrincsnet/bdk-dev
+
+            Dual-licensed under the MIT License and the Apache License, Version 2.0.
+
+            It is built with SHRINCSnet's fork of rust-miniscript (https://github.com/shrincsnet/rust-miniscript-dev), which is dedicated to the public domain under CC0 1.0.
+
+            felt is independent of SHRINCSnet and of the SHRINCS proposal's authors, and is not endorsed, reviewed or approved by them.
+            """
+        ),
+        ThirdPartyLicense(
             id: "cashu-me",
             name: "Cashu Me",
             licenseSummary: "MIT License",

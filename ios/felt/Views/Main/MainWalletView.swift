@@ -98,8 +98,8 @@ struct MainWalletView: View {
                 }
                 .withoutSharedBackground()
                 ToolbarItem(placement: .principal) {
-                    if walletManager.network == .signet {
-                        SignetMark(size: .title)
+                    if walletManager.network.isSignet {
+                        SignetMark(size: .title, network: walletManager.network)
                     }
                 }
                 .withoutSharedBackground()
@@ -402,7 +402,7 @@ struct MainWalletView: View {
         VStack(spacing: 0) {
             // Always there, so the vault can be found before the wallet holds
             // anything to put in it.
-            if walletManager.isRuntimeReady {
+            if walletManager.isRuntimeReady, walletManager.network.hasVault {
                 VStack(alignment: .leading, spacing: 0) {
                     sectionHeader("Vault")
                     VaultRow(status: vault.status) {
@@ -448,7 +448,8 @@ struct MainWalletView: View {
                 // The room left under the vault's row, so the picture sits in
                 // the middle of it and not pushed down against the tab bar.
                 .containerRelativeFrame(.vertical) { height, _ in
-                    max(height - Self.vaultSectionHeight, 280)
+                    // SHRINCSnet has no vault row to leave room for.
+                    max(height - (walletManager.network.hasVault ? Self.vaultSectionHeight : 0), 280)
                 }
                 .padding(.horizontal, 16)
             } else {

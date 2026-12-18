@@ -97,6 +97,23 @@ final class BlockConfirmationTests: XCTestCase {
         }
     }
 
+    /// On SHRINCSnet a five-minute wait is two blocks, so one block since
+    /// is not enough to call the payment late, and two are.
+    func testLateCountsBlocksAtTheNetworksBlockTime() {
+        let sentAt = now.addingTimeInterval(-8 * 60)
+        let interval = BitcoinNetwork.shrincsnet.blockInterval
+        XCTAssertNil(BlockConfirmation.minutesLate(
+            sentAt: sentAt, expected: 300, now: now, blocks: blocks(minutesAgo: [4, 9, 12]), blockInterval: interval
+        ))
+        XCTAssertEqual(BlockConfirmation.minutesLate(
+            sentAt: sentAt, expected: 300, now: now, blocks: blocks(minutesAgo: [2, 5, 9]), blockInterval: interval
+        ), 3)
+        // With ten-minute blocks the same wait is one block, and one is enough.
+        XCTAssertEqual(BlockConfirmation.minutesLate(
+            sentAt: sentAt, expected: 300, now: now, blocks: blocks(minutesAgo: [4, 9, 12])
+        ), 3)
+    }
+
     func testPastDueWithNoBlockSinceIsDueNowNotLate() {
         // Sent 26 min ago, due in one block; the newest block is 30 min old.
         let model = BlockConfirmation(story: payment(minutesAgo: 26), blocks: blocks(minutesAgo: [30, 40, 50, 60]), now: now)
@@ -370,6 +387,13 @@ final class BlockConfirmationTests: XCTestCase {
             XCTAssertLessThanOrEqual(NewestBlocks.upcomingFill(minutesSinceNewest: minutes, network: .bitcoin), 0.85)
         }
         XCTAssertEqual(NewestBlocks.upcomingLabel(minutesSinceNewest: 0, network: .bitcoin), "in ~10 min")
+        // SHRINCSnet's blocks come every two and a half minutes.
+        XCTAssertEqual(NewestBlocks.upcomingLabel(minutesSinceNewest: 1, network: .shrincsnet), "in ~2 min")
+        XCTAssertEqual(NewestBlocks.upcomingLabel(minutesSinceNewest: 2, network: .shrincsnet), "soon")
+        XCTAssertEqual(
+            NewestBlocks.upcomingFill(minutesSinceNewest: 2.5, network: .shrincsnet),
+            NewestBlocks.upcomingFill(minutesSinceNewest: 10, network: .bitcoin)
+        )
         XCTAssertEqual(NewestBlocks.upcomingLabel(minutesSinceNewest: 3, network: .signet), "in ~7 min")
         XCTAssertEqual(NewestBlocks.upcomingLabel(minutesSinceNewest: 9.6, network: .bitcoin), "soon")
         XCTAssertEqual(NewestBlocks.upcomingLabel(minutesSinceNewest: 30, network: .regtest), "next")

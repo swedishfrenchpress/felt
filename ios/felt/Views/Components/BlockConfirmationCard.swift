@@ -29,10 +29,14 @@ struct BlockConfirmationCard: View {
     /// by themselves while nothing else changes.
     private static let tick: TimeInterval = 15
 
+    @Environment(\.walletNetwork) private var network
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: Self.tick)) { context in
             BlockConfirmationContent(
-                model: BlockConfirmation(story: story, blocks: blocks, now: context.date),
+                model: BlockConfirmation(
+                    story: story, blocks: blocks, now: context.date, blockInterval: network.blockInterval
+                ),
                 newestHeight: blocks.first?.height,
                 compact: compact,
                 showsStatus: showsStatus

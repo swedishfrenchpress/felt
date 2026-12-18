@@ -25,14 +25,16 @@ enum BitcoinRequestError: Error, Equatable {
     case unsupported
 
     /// What an address's spelling says it is for. Testnet and Signet spell
-    /// their addresses alike, so they are one answer.
+    /// their addresses alike, so they are one answer. SHRINCSnet's own
+    /// addresses (Pay-to-Merkle-Root) are told apart from those.
     enum AddressNetwork: Equatable, Sendable {
-        case mainnet, test, regtest
+        case mainnet, test, shrincsnet, regtest
 
         var name: String {
             switch self {
             case .mainnet: "Bitcoin mainnet"
             case .test: "a test network"
+            case .shrincsnet: "SHRINCSnet"
             case .regtest: "Regtest"
             }
         }
@@ -72,6 +74,7 @@ private extension BitcoinNetwork {
         case .bitcoin: "Bitcoin mainnet"
         case .signet: "Signet"
         case .regtest: "Regtest"
+        case .shrincsnet: "SHRINCSnet"
         }
     }
 }
@@ -181,6 +184,7 @@ enum BitcoinRequestParser {
         let lowered = text.lowercased()
         if lowered.hasPrefix("bcrt1") { return .regtest }
         if lowered.hasPrefix("bc1") { return .mainnet }
+        if isPayToMerkleRootOnTest(text) { return .shrincsnet }
         if lowered.hasPrefix("tb1") { return .test }
         // The older spellings tell by their first character, and case counts.
         switch text.first {
@@ -188,6 +192,12 @@ enum BitcoinRequestParser {
         case "m", "n", "2": return .test
         default: return nil
         }
+    }
+
+    /// A test network's Pay-to-Merkle-Root address: segwit version 2, which
+    /// its spelling shows as `tb1z`. SHRINCSnet's wallet has one.
+    static func isPayToMerkleRootOnTest(_ candidate: String) -> Bool {
+        candidate.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("tb1z")
     }
 
     /// Whole bitcoin with up to eight decimals, as satoshis. nil for anything
@@ -215,6 +225,11 @@ enum BitcoinRequestParser {
     static func checkAddress(_ candidate: String, network: BitcoinNetwork) -> AddressCheck {
         do {
             let address = try Address(address: candidate, network: network.bdkNetwork)
+            // Signet and SHRINCSnet spell their addresses alike, so BDK
+            // takes either on both. But only SHRINCSnet knows
+            // Pay-to-Merkle-Root: on Signet nothing guards such an output,
+            // and coins sent to it could be taken by anyone.
+            if network == .signet, isPayToMerkleRootOnTest(candidate) { return .wrongNetwork }
             return .valid(canonical: address.description)
         } catch AddressParseError.NetworkValidation {
             return .wrongNetwork

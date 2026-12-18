@@ -44,16 +44,16 @@ final class BitcoinNetworkTests: XCTestCase {
     }
 
     /// The tests run a debug build in the Simulator, the one place Regtest is
-    /// offered.
+    /// offered. SHRINCSnet is in every build.
     func testEveryNetworkIsOfferedInTheSimulator() {
         XCTAssertTrue(BitcoinNetwork.offersRegtest)
-        XCTAssertEqual(BitcoinNetwork.available, [.bitcoin, .signet, .regtest])
+        XCTAssertEqual(BitcoinNetwork.available, [.bitcoin, .signet, .shrincsnet, .regtest])
     }
 
     /// The tests run a debug build, so what keeps a release build right is in
-    /// the source. Bitcoin and Signet are offered in every build, and the only
-    /// condition on the list is the one that keeps Regtest to the Simulator.
-    /// The Network row in Settings is in every build.
+    /// the source. Bitcoin, Signet and SHRINCSnet are offered in every build.
+    /// The only condition is the one that keeps Regtest to the Simulator. The
+    /// Network row in Settings is in every build.
     func testOnlyRegtestDependsOnTheBuild() throws {
         let app = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()   // feltTests
@@ -76,8 +76,8 @@ final class BitcoinNetworkTests: XCTestCase {
             "Only Regtest may depend on the build"
         )
         XCTAssertTrue(
-            network.contains("offersRegtest ? allCases : [.bitcoin, .signet]"),
-            "Bitcoin and Signet must be offered in every build"
+            network.contains("var networks: [BitcoinNetwork] = [.bitcoin, .signet, .shrincsnet]"),
+            "Bitcoin, Signet and SHRINCSnet must be offered in every build"
         )
 
         let settings = try String(
@@ -108,6 +108,16 @@ final class BitcoinNetworkTests: XCTestCase {
         }
     }
 
+    /// SHRINCSnet always uses its own server, whatever was saved for it.
+    func testSHRINCSnetIgnoresASavedServer() async {
+        let (manager, _) = makeManager(storedNetwork: "shrincsnet")
+        XCTAssertEqual(manager.network, .shrincsnet)
+        XCTAssertEqual(manager.serverURL, BitcoinNetwork.shrincsnet.defaultServerURL)
+        let result = await manager.setServer(url: "https://blockstream.info/signet/api")
+        XCTAssertEqual(result, .unreachable)
+        XCTAssertEqual(manager.serverURL, BitcoinNetwork.shrincsnet.defaultServerURL)
+    }
+
     func testAStoredNetworkThatDoesNotExistFallsBackToBitcoin() {
         let (manager, _) = makeManager(storedNetwork: "testnet9")
         XCTAssertEqual(manager.network, .bitcoin)
@@ -126,6 +136,29 @@ final class BitcoinNetworkTests: XCTestCase {
         XCTAssertEqual(BitcoinNetwork.regtest.publicServers, [])
         XCTAssertEqual(BitcoinNetwork.signet.defaultServerURL, "https://blockstream.info/signet/api")
         XCTAssertEqual(BitcoinNetwork.regtest.defaultServerURL, "http://localhost:3000")
+        XCTAssertEqual(BitcoinNetwork.shrincsnet.defaultServerURL, "https://mempool.shrincsnet.com/api")
+        XCTAssertNil(BitcoinNetwork.shrincsnet.backupServerURL)
+        XCTAssertEqual(BitcoinNetwork.shrincsnet.publicServers.first?.url, BitcoinNetwork.shrincsnet.defaultServerURL)
+    }
+
+    /// SHRINCSnet is a signet: Signet's addresses and coin type, its own store
+    /// and explorer, and no vault.
+    func testSHRINCSnetIsASignetOfItsOwn() {
+        let network = BitcoinNetwork.shrincsnet
+        XCTAssertTrue(network.isSignet)
+        XCTAssertEqual(network.bdkNetwork, .signet)
+        XCTAssertEqual(network.networkKind, .test)
+        XCTAssertNotEqual(network.databaseFilename, BitcoinNetwork.signet.databaseFilename)
+        XCTAssertEqual(
+            network.transactionExplorerURL(txid: "ab")?.absoluteString,
+            "https://mempool.shrincsnet.com/tx/ab"
+        )
+        XCTAssertFalse(network.hasVault)
+        XCTAssertFalse(network.allowsCustomServer)
+        XCTAssertTrue(BitcoinNetwork.signet.allowsCustomServer)
+        XCTAssertTrue(BitcoinNetwork.signet.hasVault)
+        XCTAssertFalse(BitcoinNetwork.bitcoin.isSignet)
+        XCTAssertFalse(BitcoinNetwork.regtest.isSignet)
     }
 
     /// Moving to another network keeps the seed, opens that network's own

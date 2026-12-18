@@ -47,6 +47,9 @@ final class WalletManager: ObservableObject {
 
     /// What can be spent, in satoshis.
     @Published private(set) var balance: UInt64 = 0
+    /// On SHRINCSnet: the SHRINCS address, its signing counter, and what
+    /// SHRINCS put into each transaction, for receipts' details.
+    @Published private(set) var shrincs: ShrincsWalletDetails?
 
     /// Every transaction, newest first.
     @Published private(set) var transactions: [WalletTransaction] = []
@@ -78,7 +81,9 @@ final class WalletManager: ObservableObject {
     /// unfinished restore) is running on an empty local store.
     @Published private(set) var isScanningHistory = false
 
-    @Published private(set) var network: BitcoinNetwork
+    @Published private(set) var network: BitcoinNetwork {
+        didSet { PaymentNotifier.shared.network = network.rawValue }
+    }
 
     /// The Esplora server the wallet asks about its addresses.
     @Published private(set) var serverURL: String
@@ -181,12 +186,13 @@ final class WalletManager: ObservableObject {
         self.storeDirectory = storeDirectory
         let network = Self.launchNetwork(settingsStore: settingsStore)
         self.network = network
+        PaymentNotifier.shared.network = network.rawValue
         self.serverURL = IntegrationTestConfig.serverURL
             ?? Self.validatedStoredServerURL(for: network, settingsStore: settingsStore)
     }
 
     private static func validatedStoredServerURL(for network: BitcoinNetwork, settingsStore: SettingsStore) -> String {
-        guard let stored = settingsStore.serverURL(network: network) else {
+        guard network.allowsCustomServer, let stored = settingsStore.serverURL(network: network) else {
             return network.defaultServerURL
         }
         if case .allowed(let normalized, _) = ServerURLPolicy.validate(stored, network: network) {
@@ -342,12 +348,16 @@ final class WalletManager: ObservableObject {
     }
 
     private func openEngine(mnemonic: String, freshSeed: Bool) async throws {
+        let session = walletSession
         let opened = try await engine.open(
             mnemonic: mnemonic,
             network: network,
             storage: .sqlite(storeURL(for: network)),
             serverURL: serverURL
         )
+        // The wallet was moved to another network, replaced or deleted while
+        // this one was being opened: what was opened is not shown.
+        guard walletSession == session else { throw WalletError.notInitialized }
         if freshSeed {
             // A new seed has no history to look for.
             needsFullScan = false
@@ -444,6 +454,7 @@ final class WalletManager: ObservableObject {
         for network in BitcoinNetwork.allCases {
             await engine.deleteStore(at: storeURL(for: network))
         }
+        forgetShrincsnet()
         clearWalletDefaults()
         resetPublishedWallet()
 
@@ -452,6 +463,9 @@ final class WalletManager: ObservableObject {
         OnboardingCompletionState.setCompleted(false, defaults: defaults)
         if freshSeed {
             defaults.set(true, forKey: StorageKeys.createdDuringOnboarding)
+            // The words were made here and have signed nowhere: their SHRINCS
+            // key may keep a counter on this phone, for SHRINCSnet.
+            await ShrincsKeys.registerFreshWords(phrase)
         }
         try await openEngine(mnemonic: phrase, freshSeed: freshSeed)
         isRuntimeReady = true
@@ -492,11 +506,12 @@ final class WalletManager: ObservableObject {
         for network in BitcoinNetwork.allCases {
             await engine.deleteStore(at: storeURL(for: network))
         }
+        forgetShrincsnet()
         clearWalletDefaults()
         VaultManager.shared.clearAll()
         PaymentNotifier.shared.forgetAll()
         mnemonic = nil
-        if network == .signet {
+        if network.isSignet {
             network = .bitcoin
             settingsStore.network = BitcoinNetwork.bitcoin.rawValue
             serverURL = Self.validatedStoredServerURL(for: .bitcoin, settingsStore: settingsStore)
@@ -506,6 +521,14 @@ final class WalletManager: ObservableObject {
         needsOnboarding = true
         isInitialized = true
         isRuntimeReady = true
+    }
+
+    /// What the phone keeps for the wallet on SHRINCSnet beside its store,
+    /// gone with the wallet: its SHRINCS counters, and SHRINCSnet's readings
+    /// of its payments.
+    private func forgetShrincsnet() {
+        ShrincsKeys.forgetCounters()
+        ShrincsnetReadingStore.shared.forget()
     }
 
     /// The open wallet is going away. From here on nothing asked of the
@@ -594,6 +617,7 @@ final class WalletManager: ObservableObject {
     private func resetPublishedWallet() {
         balance = 0
         transactions = []
+        shrincs = nil
         recentBlocks = []
         usualWaits = [:]
         waitRates = nil
@@ -742,6 +766,7 @@ final class WalletManager: ObservableObject {
 
         if balance != snapshot.balance { balance = snapshot.balance }
         if transactions != snapshot.transactions { transactions = snapshot.transactions }
+        if shrincs != snapshot.shrincs { shrincs = snapshot.shrincs }
         if !hasLoadedTransactions { hasLoadedTransactions = true }
 
         // A payment found coming in is told, and so is each one waited on
@@ -884,10 +909,10 @@ final class WalletManager: ObservableObject {
 
     /// How long a payment this wallet made usually waits for its block,
     /// counted from `sentAt`. Read from the mempool: the payments paying more
-    /// than it fill the coming blocks first, ten minutes a block. If the
-    /// mempool cannot be read, from its fee against the going rates instead:
-    /// about ten minutes at the fast rate, an hour at the normal one, a day
-    /// below that. `nil` when the fee or both readings are not known, as for a
+    /// than it fill the coming blocks first, at the network's block time. If
+    /// the mempool cannot be read, from its fee against the going rates
+    /// instead: about ten minutes at the fast rate, an hour at the normal
+    /// one, a day below that, with ten-minute blocks. `nil` when the fee or both readings are not known, as for a
     /// payment someone else made. Worked out once per payment, so its
     /// countdown never jumps.
     func usualWait(forTransaction txid: String, fee: UInt64, sentAt: Date) async -> TimeInterval? {
@@ -899,14 +924,14 @@ final class WalletManager: ObservableObject {
         if let histogram = try? await engine.mempoolHistogram(), !histogram.bands.isEmpty {
             // The queue is as it stands now, so the wait runs from now: a
             // payment looked at an hour after it was sent is not an hour late.
-            wait = max(0, Date().timeIntervalSince(sentAt)) + histogram.usualWait(feeRate: feeRate)
+            wait = max(0, Date().timeIntervalSince(sentAt)) + histogram.usualWait(feeRate: feeRate, blockInterval: network.blockInterval)
         } else {
             if waitRates.map({ Date().timeIntervalSince($0.at) > 600 }) ?? true,
                let rates = try? await loadFeeRates() {
                 waitRates = (rates, Date())
             }
             guard let rates = waitRates?.rates else { return nil }
-            wait = FeeRates.usualWait(feeRate: feeRate, rates: rates)
+            wait = FeeRates.usualWait(feeRate: feeRate, rates: rates, blockInterval: network.blockInterval)
         }
         usualWaits[txid] = wait
         return wait
@@ -989,6 +1014,7 @@ final class WalletManager: ObservableObject {
     /// Checks a server and, if it satisfies the transport policy and answers
     /// for this network, switches to it. Nothing is saved on failure.
     func setServer(url: String) async -> ServerUpdateResult {
+        guard network.allowsCustomServer else { return .unreachable }
         let normalized: String
         switch ServerURLPolicy.validate(url, network: network) {
         case .allowed(let valid, _):
@@ -1021,21 +1047,31 @@ final class WalletManager: ObservableObject {
 
     /// Moves the wallet to another network, with that network's own store and
     /// server. The seed stays the same. Offered in Settings in every build.
+    ///
+    /// Two choices made one straight after the other must end on the second.
+    /// So the network is changed before anything is waited for: a second
+    /// choice then sees the first, and the first, finding the wallet has
+    /// moved on while it waited, stops without opening, showing or reporting
+    /// anything.
     func setNetwork(_ newNetwork: BitcoinNetwork) async {
         guard newNetwork != network, BitcoinNetwork.available.contains(newNetwork),
               let mnemonic else { return }
         endWalletSession()
+        let session = walletSession
         VaultManager.shared.clearMemoryCache()
-        await engine.close()
         network = newNetwork
         settingsStore.network = newNetwork.rawValue
         serverURL = Self.validatedStoredServerURL(for: newNetwork, settingsStore: settingsStore)
         pinnedReceiveIndex = nil
         resetPublishedWallet()
+        await engine.close()
+        guard walletSession == session else { return }
         do {
             try await openEngine(mnemonic: mnemonic, freshSeed: false)
+            guard walletSession == session else { return }
             startSyncing()
         } catch {
+            guard walletSession == session else { return }
             errorMessage = error.userFacingWalletMessage
         }
     }

@@ -18,12 +18,24 @@ enum FeeSpeed: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var detail: String {
-        switch self {
-        case .fast: "About 10 minutes"
-        case .normal: "About 1 hour"
-        case .slow: "About 1 day"
-        }
+    /// How long a payment at this speed usually waits on a network with
+    /// ten-minute blocks.
+    var detail: String { detail(blockInterval: 600) }
+
+    /// How long a payment at this speed usually waits: its target in blocks,
+    /// at the network's block time. "About 10 minutes" on Bitcoin, "About 3
+    /// minutes" on SHRINCSnet.
+    func detail(blockInterval: TimeInterval) -> String {
+        "About " + Self.duration(Double(targetBlocks) * blockInterval)
+    }
+
+    static func duration(_ seconds: TimeInterval) -> String {
+        let minutes = Int((seconds / 60).rounded())
+        if minutes < 60 { return minutes == 1 ? "1 minute" : "\(minutes) minutes" }
+        let hours = Int((seconds / 3600).rounded())
+        if hours < 24 { return hours == 1 ? "1 hour" : "\(hours) hours" }
+        let days = Int((seconds / 86_400).rounded())
+        return days == 1 ? "1 day" : "\(days) days"
     }
 
     /// The confirmation target, in blocks.
@@ -59,11 +71,13 @@ struct FeeRates: Equatable, Sendable {
     let slow: Double
 
     /// How long a payment at `feeRate` sat/vB usually waits for its block,
-    /// by its speed alone: about ten minutes at the fast rate, an hour at the
-    /// normal one, a day below that. Each is the speed's outside bound, so
-    /// this is the fallback when the mempool cannot be read.
-    static func usualWait(feeRate: Double, rates: FeeRates) -> TimeInterval {
-        feeRate >= rates.fast ? 10 * 60 : (feeRate >= rates.normal ? 60 * 60 : 24 * 60 * 60)
+    /// by its speed alone: its speed's target in blocks at `blockInterval`,
+    /// so about ten minutes at the fast rate, an hour at the normal one, a
+    /// day below that, with ten-minute blocks. Each is the speed's outside
+    /// bound, so this is the fallback when the mempool cannot be read.
+    static func usualWait(feeRate: Double, rates: FeeRates, blockInterval: TimeInterval = 600) -> TimeInterval {
+        let speed: FeeSpeed = feeRate >= rates.fast ? .fast : (feeRate >= rates.normal ? .normal : .slow)
+        return Double(speed.targetBlocks) * blockInterval
     }
 
     subscript(speed: FeeSpeed) -> Double {
@@ -111,7 +125,7 @@ struct FeeRates: Equatable, Sendable {
 
         guard let fastRate = rate(for: .fast), let normalRate = rate(for: .normal),
               let slowRate = rate(for: .slow) else { return nil }
-        let ceiling = network == .signet ? signetCeilingSatPerVb : maxSatPerVb
+        let ceiling = network.isSignet ? signetCeilingSatPerVb : maxSatPerVb
         let slow = max(min(slowRate, ceiling), floorSatPerVb)
         let normal = max(min(normalRate, ceiling), slow)
         let fast = max(min(fastRate, ceiling), normal)
@@ -173,7 +187,8 @@ struct FeeRates: Equatable, Sendable {
 struct MempoolHistogram: Equatable, Sendable {
     /// A block holds about this much, in vB.
     static let blockVsize: Double = 1_000_000
-    /// A block comes about this often.
+    /// A block comes about this often on Bitcoin and Signet. A network's own
+    /// is `BitcoinNetwork.blockInterval`.
     static let blockInterval: TimeInterval = 10 * 60
 
     /// Fee rate floor in sat/vB, highest first, and the vB of payments paying
@@ -231,8 +246,8 @@ struct MempoolHistogram: Equatable, Sendable {
         return Int(blocks) + 1
     }
 
-    /// How long until that block, from now: ten minutes a block.
-    func usualWait(feeRate: Double) -> TimeInterval {
-        Double(blocksUntilMined(feeRate: feeRate)) * Self.blockInterval
+    /// How long until that block, from now, at `blockInterval` a block.
+    func usualWait(feeRate: Double, blockInterval: TimeInterval = Self.blockInterval) -> TimeInterval {
+        Double(blocksUntilMined(feeRate: feeRate)) * blockInterval
     }
 }

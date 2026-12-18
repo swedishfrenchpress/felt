@@ -10,6 +10,8 @@ struct SignetFaucetReceipt: Decodable, Equatable, Sendable {
 /// Factual failures returned when requesting Signet test coins.
 enum SignetFaucetError: LocalizedError, Equatable, Identifiable, Sendable {
     case rateLimited(String)
+    /// The faucet turned the claim down and said why, in its own words.
+    case refused(String)
     case empty
     case busy
     case invalidAddress
@@ -18,6 +20,7 @@ enum SignetFaucetError: LocalizedError, Equatable, Identifiable, Sendable {
     var id: String {
         switch self {
         case .rateLimited: "rateLimited"
+        case .refused: "refused"
         case .empty: "empty"
         case .busy: "busy"
         case .invalidAddress: "invalidAddress"
@@ -27,7 +30,7 @@ enum SignetFaucetError: LocalizedError, Equatable, Identifiable, Sendable {
 
     var message: String {
         switch self {
-        case .rateLimited(let serverMessage):
+        case .rateLimited(let serverMessage), .refused(let serverMessage):
             serverMessage
         case .empty:
             "The faucet is empty right now."

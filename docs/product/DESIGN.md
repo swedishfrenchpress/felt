@@ -497,10 +497,14 @@ is the title, in the headline style; on every screen or sheet with its own title
 it sits under that title, in the system's subtitle slot (`SignetMark`,
 `screenTitle(_:)`). On Bitcoin nothing shows. The cell is Bitcoin Core's Signet
 colour, `#DCF729`, a yellow-green: Core turns its orange icon 35° round the
-colour wheel for Signet. It is the only colour felt takes from outside the
-system palette, and it is used for nothing else. The word is that colour in dark
+colour wheel for Signet. It and SHRINCSnet's cyan blue are the only colours
+felt takes from outside the system palette, and they are used for nothing
+else. The word is that colour in dark
 mode and the label's ink in light mode, where the yellow-green is too faint to
-read on white.
+read on white. On SHRINCSnet, a signet too, the mark is the same cell with the
+word "SHRINCSnet", in its own cyan blue, `#21B8F2`, so the two test networks
+are never mistaken for each other; the yellow-green stays Signet's alone. The
+cyan blue follows the same rules: the cell always, the word only in dark mode.
 Why: orange means real bitcoin across the Bitcoin world, so a test network must
 not wear it, and a mark in the top bar costs no layout space and works on every
 iPhone, notch or island.
@@ -1671,6 +1675,42 @@ refinements, after a review that argued against the endless turn.
 - **Android:** the same, in Compose (ported 2026-12-07), and drawn as the
   same rail under the block card since 2026-12-11 (`EspressoCheckSection.kt`
   on `RailAccordion.kt`).
+
+### SHRINCS key figure
+
+*Added 2026-12-16, iOS, on SHRINCSnet only (exploratory). Picked from
+Slots, Bytes and Figure, then refined, in a prototype of Checked by
+SHRINCSnet.*
+
+- **What it is:** a SHRINCS key drawn as its two trees, inside Checked by
+  SHRINCSnet once it is read and opened, on a payment out only. On the left
+  the stateful tree (unbalanced, left-leaning, 64 levels: compact signature n
+  is the right-hand leaf n levels down, the 65th the left-hand leaf at the
+  bottom); on the right the stateless hypertree (5 layers, each drawn as a
+  root and two leaves, over the 10 FORS trees). Labels under it, "Stateful
+  tree" and "Stateless hypertree", and one sentence saying which leaf or path
+  and the signature's size.
+- **Accurate:** the path lit is the one the signature took: the leaf and the
+  spine up to the stateful root for a compact signature, the leaves above it
+  shown as used; for a stateless one, the FORS trees and one leaf and root of
+  each layer, zigzagging up. From the sixth compact signature on, the spine's
+  middle is skipped and labelled ("26 more levels") rather than squeezed.
+- **One system:** one grid (18 points a level), one node (felt's rounded
+  square, 8 points), one line weight (1.25), lines that stop short of the
+  nodes they join, and one shape for values that form one value: a capsule
+  (the FORS trees). Hollow is a leaf not used or not known to be; grey a node
+  inside a tree or a leaf used before; SHRINCSnet's cyan the path. The key
+  itself is not drawn: its two roots head their trees.
+- **Motion:** the path draws from the leaf up to the root, as a verifier
+  walks it, and its nodes light as it reaches them, each from 0.9 scale
+  (`FeltMotion.shrincsKeyDraw`, 0.7 s on a strong ease-in-out, after 0.2 s,
+  since the path travels and the root should light as it arrives). It draws
+  each time the card is opened by hand; a reading that lands while watched
+  settles and folds as Espresso's does, without showing it. Reduce Motion:
+  drawn at rest.
+- **Not on a payment in:** receiving signs nothing, so a lit path always
+  means "this is what your signature did". The facts say what the next
+  payment will sign with instead.
 
 ### Move complete
 

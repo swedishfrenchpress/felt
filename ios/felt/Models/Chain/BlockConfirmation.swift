@@ -124,18 +124,18 @@ struct BlockConfirmation: Equatable {
     /// The share of the strip's fill a payment of unknown timing reaches, so a
     /// full block always means late and nothing claims that without knowing.
     static let unknownFillCeiling = 0.85
-    /// When a payment of unknown timing is treated as due, only for its fill.
+    /// When a payment of unknown timing is treated as due, only for its fill:
+    /// one block, ten minutes where the network's own time is not given.
     static let assumedWait: TimeInterval = 10 * 60
     /// A minute's grace before a payment counts as late.
     static let lateGrace: TimeInterval = 60
     /// The strip shows four blocks; a block this many behind the newest has
     /// left it.
     static let stripDepth = 4
-    /// With no blocks known, a payment confirmed this long ago is taken to
-    /// have left the strip: four blocks, at ten minutes each.
-    static let settledAfter: TimeInterval = 40 * 60
-
-    init(story: Story, blocks: [ChainBlock], now: Date) {
+    /// `blockInterval` is the network's usual block time; ten minutes unless
+    /// the network says otherwise. With no blocks known, a payment confirmed
+    /// four of them ago is taken to have left the strip.
+    init(story: Story, blocks: [ChainBlock], now: Date, blockInterval: TimeInterval = MempoolHistogram.blockInterval) {
         let newest = blocks.first
         let next = newest.flatMap { $0.height < UInt32.max ? $0.height + 1 : nil }
 
@@ -146,7 +146,7 @@ struct BlockConfirmation: Equatable {
         }
         func hasLeft(_ height: UInt32, at time: Date?) -> Bool {
             if let depth = depth(height) { return depth >= Self.stripDepth }
-            return time.map { now.timeIntervalSince($0) >= Self.settledAfter } ?? false
+            return time.map { now.timeIntervalSince($0) >= Double(Self.stripDepth) * blockInterval } ?? false
         }
 
         // The lead, if the payment is not yet in a block, and which block in
@@ -160,13 +160,17 @@ struct BlockConfirmation: Equatable {
         /// The time under a waiting block: when it is due, or how late it is.
         func due(_ sentAt: Date?, _ expected: TimeInterval?) -> String {
             guard let sentAt, expected != nil else { return "" }
-            if let late = Self.minutesLate(sentAt: sentAt, expected: expected, now: now, blocks: blocks) {
+            if let late = Self.minutesLate(
+                sentAt: sentAt, expected: expected, now: now, blocks: blocks, blockInterval: blockInterval
+            ) {
                 return Self.lateText(minutes: late)
             }
             return Self.dueText(sentAt: sentAt, expected: expected, now: now)
         }
         func isLate(_ sentAt: Date?, _ expected: TimeInterval?) -> Bool {
-            sentAt.flatMap { Self.minutesLate(sentAt: $0, expected: expected, now: now, blocks: blocks) } != nil
+            sentAt.flatMap {
+                Self.minutesLate(sentAt: $0, expected: expected, now: now, blocks: blocks, blockInterval: blockInterval)
+            } != nil
         }
         /// "14:01", the clock time a waiting payment is due, when anyone knows.
         func dueBy(_ sentAt: Date?, _ expected: TimeInterval?) -> String? {
@@ -283,7 +287,9 @@ struct BlockConfirmation: Equatable {
         if let lead {
             var kind = lead.kind
             if case .waiting = lead.kind {
-                kind = .waiting(fill: lead.sentAt.map { Self.fill(sentAt: $0, expected: lead.expected, now: now) } ?? 0)
+                kind = .waiting(fill: lead.sentAt.map {
+                    Self.fill(sentAt: $0, expected: lead.expected, now: now, blockInterval: blockInterval)
+                } ?? 0)
             }
             let when = due(lead.sentAt, lead.expected)
             let state = kind == .searching ? "searching" : "not in a block yet"
@@ -399,15 +405,18 @@ struct BlockConfirmation: Equatable {
     /// average, so the clock alone never calls a payment late while no block
     /// has come to leave it out: until one does, it is "due now".
     ///
-    /// The blocks due are its wait in blocks of ten minutes. When every known
+    /// The blocks due are its wait in blocks of `blockInterval`. When every known
     /// block came after it was sent, more may have come than the list holds,
     /// so the clock decides; with no blocks known at all, likewise.
-    static func minutesLate(sentAt: Date, expected: TimeInterval?, now: Date, blocks: [ChainBlock]) -> Int? {
+    static func minutesLate(
+        sentAt: Date, expected: TimeInterval?, now: Date, blocks: [ChainBlock],
+        blockInterval: TimeInterval = MempoolHistogram.blockInterval
+    ) -> Int? {
         guard let expected, expected.isFinite, expected >= 0 else { return nil }
         let over = now.timeIntervalSince(sentAt) - expected
         guard over.isFinite, over >= lateGrace else { return nil }
         let since = blocks.filter { $0.time > sentAt }.count
-        let rawDue = (expected / MempoolHistogram.blockInterval).rounded()
+        let rawDue = (expected / blockInterval).rounded()
         let due = rawDue.isFinite && rawDue < Double(Int.max) ? max(1, Int(rawDue)) : Int.max
         if since < due, since < blocks.count { return nil }
         let rawMinutes = over / 60
@@ -415,11 +424,14 @@ struct BlockConfirmation: Equatable {
         return rawMinutes >= Double(Int.max) ? Int.max : Int(rawMinutes)
     }
 
-    static func fill(sentAt: Date, expected: TimeInterval?, now: Date) -> Double {
+    static func fill(
+        sentAt: Date, expected: TimeInterval?, now: Date,
+        blockInterval: TimeInterval = assumedWait
+    ) -> Double {
         let elapsed = max(0, now.timeIntervalSince(sentAt))
         guard elapsed.isFinite else { return 1 }
         guard let expected, expected.isFinite, expected > 0 else {
-            return min(unknownFillCeiling, elapsed / assumedWait * unknownFillCeiling)
+            return min(unknownFillCeiling, elapsed / blockInterval * unknownFillCeiling)
         }
         return min(1, elapsed / expected)
     }

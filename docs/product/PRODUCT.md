@@ -176,6 +176,10 @@ Shows a Bitcoin address ready to be paid, with no steps before it.
   address; on Bitcoin mainnet it is never shown. If the faucet is unavailable,
   empty, or waiting for a block, a compact sheet offers alternative Signet
   faucets (copying the shown address on tap) and a link to check faucet status.
+  On SHRINCSnet the same button asks that network's own faucet
+  (`https://faucet.shrincsnet.com`) for 100,000 test sats, after solving the
+  small proof of work it asks for. It has no alternatives, so its failures are
+  said in the line above the buttons.
 - A refresh button in the top corner gives a new address ("Use new address"
   to a screen reader). The new address and its QR fade into the old ones'
   place. The button is hidden while a payment is showing.
@@ -348,8 +352,8 @@ Welcome, then Create or Restore.
   ("Couldn't connect to this server"), and "Use default" restores it. The
   screen explains: "felt asks this server about your addresses. Use your own
   server for more privacy."
-- Network: Bitcoin or Signet, offered in every build, and Regtest in a debug
-  build in the Simulator only. Bitcoin unless another is chosen. Each network
+- Network: Bitcoin, Signet or SHRINCSnet, offered in every build, and
+  Regtest in a debug build in the Simulator only. Bitcoin unless another is chosen. Each network
   has its own wallet store and its own server; the seed stays the same, and
   switching back shows the wallet as it was.
 - Delete wallet.
@@ -498,10 +502,127 @@ a debug build running in the Simulator, the one place where localhost is the
 developer's Mac; on a phone it could never connect. On Android, Regtest is
 offered in any debug build, on a phone too, since `adb reverse` lets the phone
 reach the computer's server; a release build never offers it. A wallet left on
-Regtest opens on Bitcoin in a build that does not offer it. The choice is
-remembered across launches. Each network has its own store and its own server
-setting; the seed is the same on all of them. An address for another network
-is always rejected.
+Regtest opens on Bitcoin in a build that does not offer it.
+
+SHRINCSnet is offered in every build, TestFlight included: felt is a wallet
+for developers and the curious, and SHRINCSnet is there to be tried. It is a
+custom signet run by a third party, with post-quantum soft-fork proposals live
+(P2MR outputs checked with SHRINCS signatures). Its consensus code is
+unreviewed and the chain may be reset; its coins are test coins. It shares Signet's first block and address
+spelling, but has its own store, its own server
+(`https://mempool.shrincsnet.com/api`, with no backup) and its own explorer.
+That server is the only one: the Server row is hidden in Settings, and a
+server saved for SHRINCSnet is never used, because a Signet server shares its
+first block and felt could not tell the two apart. Its blocks come every two
+and a half minutes, and everything counted in blocks follows that: the next
+block's countdown, the fee speeds (about 3 minutes, 15 minutes, 6 hours),
+how long a payment usually waits, and when it is late. SHRINCSnet's explorer
+refuses every broadcast with a bare node error, even for transactions its node
+accepts, so felt hands transactions to the network's MCP server
+(`https://mcp.shrincsnet.com/mcp`, its `broadcast_transaction` tool) instead.
+felt's vault is not offered on it: SHRINCSnet's coins are locked by SHRINCS
+instead (below). Fees come from the server's `/v1/fees/precise`, since it has
+no `/fee-estimates`, under Signet's fee ceiling.
+
+**SHRINCS on SHRINCSnet (exploratory).** On SHRINCSnet the wallet's coins
+are locked by SHRINCS. Its one address is a Pay-to-Merkle-Root address
+(`tb1z`) with two leaves, a SHRINCS key (leaf version 0xc2) and a P-521 key
+(0xc4), the Delving design, and Receive, the faucet, Send, Home and History
+use it like any wallet's address. Payments are ordinary payments: "Bitcoin
+received" and "Bitcoin sent", with no separate account or balance. felt signs
+every spend through the SHRINCS leaf.
+- The receipt names SHRINCS in one row: "Signed with: SHRINCS" on a payment
+  out, "Locked by: SHRINCS" on a payment in.
+- Under the rows, **Checked by SHRINCSnet**, on the rail accordion Espresso's
+  check uses: a second opinion from SHRINCSnet's own tools, not from felt.
+  Its steps: checked on this phone (payments out: felt checks the signature
+  against SHRINCSnet's rules before it sends; its line names the signature,
+  compact or stateless), in a SHRINCSnet block (its line is the block), and
+  read by SHRINCSnet's explorer (its MCP server's `get_transaction`: spent
+  through the SHRINCS leaf, or paid to a P2MR address), which lights once it
+  passes. Every step is stamped by the clock, as Espresso's are: when it was
+  sent, its block's time, and when the explorer read it. Its lines carry no
+  maker's mark. It folds to one line once the payment is in a block and
+  read: until its block the card stays open, since a payment no block holds
+  has not been through the check the card is named for. A reading that does
+  not pass settles at once. Its note says a SHRINCSnet block takes a spend
+  only once its nodes have checked the signature, and that this comes from
+  SHRINCSnet's node and explorer, whose consensus code has not been
+  reviewed.
+- Its surface is Espresso's card with a soft, still cyan light in its corner,
+  fuller once read and open, when the card takes SHRINCSnet's cyan tint. No
+  light on a reading that did not pass.
+- A reading that can no longer change (its payment in a block and, for a
+  payment out, its spend read) is kept on the phone and deleted with the
+  wallet, so the receipt opens folded the next time instead of reading,
+  opening and folding again. A reading that lands while the receipt is open
+  lights its step, holds for 1.6 seconds, then settles and folds in one
+  motion, as Espresso's check does; at once under Reduce Motion.
+- Opened once read, on a payment out: the SHRINCS key figure (DESIGN.md,
+  "SHRINCS key figure"), the key's two trees with the path its signature
+  took. On a payment in there is no figure, since receiving signs nothing.
+  Then a few facts: how it was signed (compact signature n of 65, or
+  stateless), the signature's size, its block, when SHRINCSnet's explorer
+  read it; on a payment in, Paid to and Next signature (compact n of 65, or
+  stateless). Which compact signature a spend was is read from the
+  signature's own header on chain, so it is exact for payments signed
+  anywhere; the counter this phone kept is the fallback.
+- Then **Statistics for nerds**, folded: the payment (transaction ID, block,
+  inputs, outputs, fee rate), the lock (Pay-to-Merkle-Root, the address, leaf
+  0xc2 SHRINCS and leaf 0xc4 P-521, and the Tripwire), the signature (kind,
+  size, leaf, which of the 65 compact signatures and where its leaf is, how
+  many are left), its footprint beside a Taproot payment with the same inputs
+  and outputs, and SHRINCSnet's reading as its explorer names it; links to
+  the draft BIP 363, the Delving design and SHRINCSnet, and a copy of it all
+  as JSON. Then the link to SHRINCSnet's explorer. SHRINCSnet receipts have
+  no Details for nerds switch.
+- The wallet has one address, as SHRINCSnet's own wallet does, so Receive's
+  new-address button stays off. A review plans each fee speed without
+  signing; only the payment sent is signed, so a review spends no counter.
+  Payments still on their way in are not spent, as in every felt wallet.
+  A payment spends the largest coins first, so as few as it can: every coin
+  spent needs its own SHRINCS signature, and a compact one uses up a
+  counter. The choice is the same at every speed, so speeds differ by their
+  fee rate alone. Coins a payment sent in the last two minutes already spends are not built
+  from either, even if the server does not list that payment yet: a second
+  payment from them would be refused, and its counter wasted. A plan needs
+  the server; when it cannot be reached, Review says so and offers Try
+  Again.
+- A payment to the wallet's own address only takes its fee from the balance,
+  and its row keeps the amount that was asked for: on the chain such a
+  payment and its change look the same, so only the phone that sent it knows
+  which was which. A payment waiting for its block keeps the date the wallet
+  first gave it.
+- Signet refuses a SHRINCSnet address (`tb1z`) as being for SHRINCSnet. The
+  two networks spell their addresses alike, but only SHRINCSnet knows
+  Pay-to-Merkle-Root, and on Signet nothing would guard coins sent to one.
+- The keys come from the wallet's words through HKDF-SHA256 (salt
+  `felt shrincsnet account v1`, info `shrincs` for 48 bytes and `p521` for
+  32), so the words bring the coins back.
+- The SHRINCS key's counter of compact (stateful) signatures, 65 in all, lives
+  in Application Support's `shrincs-state`, kept out of backups, and is
+  written before each signature. It is started only when the app makes new
+  words, and only in a build that offers SHRINCSnet: in any other, the words
+  are never handed to the SHRINCS engine. Words restored or entered from
+  elsewhere may have signed on another phone, so their key signs
+  statelessly (5,777 bytes), as SHRINCS requires. The counters are deleted
+  with the wallet, so nothing named after its key stays on the phone, and
+  words restored on the same phone sign statelessly too.
+- Ordinary coins a wallet got on SHRINCSnet before this (to `tb1q`
+  addresses) are not shown or spent.
+- The engine is `ios/ShrincsKit`: Rust on SHRINCSnet's fork of BDK
+  (`bdk_shrincs`), built with `ShrincsKit/build-xcframework.sh` before the
+  app builds. On SHRINCSnet, `WalletEngine` hands every call to it in BDK's
+  place. The library is sealed when it is built: it carries its own copies
+  of code BDK's library carries too, and only the two functions Swift calls
+  can be seen from outside it, so the wallet's own BDK never runs code built
+  for SHRINCSnet. Its calls to the server run as BDK's rounds do: off Swift's
+  shared threads, and given up on past the round's deadline. Its licences
+  are in Settings, Licenses.
+
+The network choice is remembered across launches. Each network has its own
+store and its own server setting; the seed is the same on all of them. An
+address for another network is always rejected.
 
 **Block explorer.** mempool.space, matched to the network.
 

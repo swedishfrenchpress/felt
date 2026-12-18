@@ -28,7 +28,15 @@ final class PaymentNotifier: NSObject {
         var since: Date
         /// "On its way" has been posted.
         var told: Bool?
+        /// The network it was made on. Nil for one kept by an earlier build.
+        var network: String?
     }
+
+    /// The network the open wallet is on, kept up by `WalletManager`. A
+    /// payment waiting on another network is not told as on its way: the
+    /// wallet on screen is not the one it left. It is still told once it is
+    /// in a block, when its own network is looked at again.
+    var network: String?
 
     private static let waitingKey = "paymentNotifier.waiting"
 
@@ -85,6 +93,7 @@ final class PaymentNotifier: NSObject {
     private func startWaiting(txid: String, _ payment: Waiting, askFirst: Bool) {
         guard isEnabled, waiting[txid] == nil else { return }
         var payment = payment
+        payment.network = network
         // Asked the first time the person sends: iOS asks only once.
         if askFirst {
             posting.append(Task {
@@ -103,6 +112,7 @@ final class PaymentNotifier: NSObject {
     func appDidLeave() {
         guard isEnabled else { return }
         for (txid, payment) in waiting where payment.told != true {
+            guard payment.network == nil || payment.network == network else { continue }
             waiting[txid]?.told = true
             post(txid: txid, kind: payment.kind, stage: .onItsWay, amount: payment.amount, address: payment.address)
         }

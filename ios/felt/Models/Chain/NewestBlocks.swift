@@ -34,8 +34,11 @@ struct NewestBlocks: Equatable {
 
     /// The next block and the three newest.
     static let slots = 4
-    /// About how many minutes apart blocks come. An average, never a promise.
-    static let usualGap: Double = 10
+    /// About how many minutes apart blocks come on the network. An average,
+    /// never a promise.
+    static func usualGap(_ network: BitcoinNetwork) -> Double {
+        network.blockInterval / 60
+    }
     /// The next block's liquid stops here, as a waiting block's does when no
     /// one knows when it is due: a full block would claim it is late.
     static let fillCeiling = BlockConfirmation.unknownFillCeiling
@@ -103,13 +106,13 @@ struct NewestBlocks: Equatable {
 
     // MARK: The next block
 
-    /// "in ~7 min" for the first ten minutes after the newest block, then
+    /// "in ~7 min" for the network's usual gap after the newest block, then
     /// "soon" until a block is found. Never "late": blocks keep no timetable.
     /// On Regtest a block comes only when someone mines one: "next".
     static func upcomingLabel(minutesSinceNewest minutes: Double, network: BitcoinNetwork) -> String {
         guard network != .regtest else { return "next" }
         guard minutes.isFinite else { return "soon" }
-        let left = usualGap - max(0, minutes)
+        let left = usualGap(network) - max(0, minutes)
         return left >= 1 ? "in ~\(Int(left.rounded())) min" : "soon"
     }
 
@@ -118,12 +121,12 @@ struct NewestBlocks: Equatable {
     static func upcomingFill(minutesSinceNewest minutes: Double, network: BitcoinNetwork) -> Double {
         guard network != .regtest else { return 0 }
         guard minutes.isFinite else { return fillCeiling }
-        return min(max(0, minutes) / usualGap, 1) * fillCeiling
+        return min(max(0, minutes) / usualGap(network), 1) * fillCeiling
     }
 
     private static func upcomingSpoken(minutesSinceNewest minutes: Double, network: BitcoinNetwork) -> String {
         guard network != .regtest else { return "when it is mined" }
-        let left = usualGap - max(0, minutes)
+        let left = usualGap(network) - max(0, minutes)
         guard left >= 1 else { return "soon" }
         let whole = Int(left.rounded())
         return "in about \(whole) \(whole == 1 ? "minute" : "minutes")"

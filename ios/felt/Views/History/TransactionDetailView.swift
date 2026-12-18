@@ -36,6 +36,8 @@ struct TransactionDetailView: View {
     }
 
     private var vaultMove: VaultMove? { vault.move(for: transaction) }
+    /// What SHRINCS put into this payment, on SHRINCSnet.
+    private var shrincsDetails: ShrincsTransactionDetails? { walletManager.shrincs?.transactions[transaction.id] }
 
     var body: some View {
         let shown = transaction
@@ -123,10 +125,22 @@ struct TransactionDetailView: View {
                         PaymentMetadataRow(label: row.label, value: row.value, layout: .history)
                     }
                 }
+                // On SHRINCSnet, the one thing that sets a payment apart.
+                if let row = ShrincsReceipt.row(for: transaction, details: shrincsDetails) {
+                    PaymentMetadataRow(label: row.label, value: row.value, layout: .history)
+                        .accessibilityIdentifier("transaction-detail-shrincs")
+                }
                 explorerLink
             }
             // No inset of its own: the rows' column already lines their
             // labels and glyphs up with the block card's words above.
+
+            // SHRINCSnet's own second opinion, as Espresso's check is on a
+            // vault's receipts, with its Statistics for nerds inside.
+            if let shrincsDetails, walletManager.network == .shrincsnet,
+               !shrincsDetails.spends.isEmpty || shrincsDetails.paysShrincsAddress {
+                ShrincsnetCheckSection(transaction: transaction, details: shrincsDetails, wallet: walletManager.shrincs)
+            }
 
             espressoSection
         }

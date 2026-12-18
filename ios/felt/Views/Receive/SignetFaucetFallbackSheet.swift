@@ -46,7 +46,7 @@ struct SignetFaucetFallbackSheet: View {
             "Faucet is empty"
         case .busy:
             "Waiting for a block"
-        case .unreachable, .invalidAddress, .rateLimited:
+        case .unreachable, .invalidAddress, .rateLimited, .refused:
             "Faucet unavailable"
         }
     }
@@ -57,7 +57,7 @@ struct SignetFaucetFallbackSheet: View {
             "felt's Signet faucet has no test bitcoin left right now. Tap another faucet below to copy your address and open it."
         case .busy:
             "felt's Signet faucet is waiting for the next block. Tap another faucet below to copy your address and open it."
-        case .unreachable, .invalidAddress, .rateLimited:
+        case .unreachable, .invalidAddress, .rateLimited, .refused:
             "felt's Signet faucet didn't respond. Tap another faucet below to copy your address and open it."
         }
     }

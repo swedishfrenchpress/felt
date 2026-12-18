@@ -7,8 +7,9 @@ extension EnvironmentValues {
     @Entry var walletNetwork: BitcoinNetwork = .bitcoin
 }
 
-/// The mark that says the wallet is on Signet, whose coins are worth nothing:
-/// one rounded cell in Signet's colour and the word. It stays in the top bar of
+/// The mark that says the wallet is on a public signet, whose coins are worth
+/// nothing: one rounded cell in Signet's colour and the network's name.
+/// SHRINCSnet is a signet too, so it wears the same cell with its own name. It stays in the top bar of
 /// every screen while the wallet is on Signet, as the title of the wallet's
 /// home screen and under the title everywhere else. On Bitcoin nothing shows.
 struct SignetMark: View {
@@ -27,21 +28,31 @@ struct SignetMark: View {
     /// the system palette (DESIGN.md, The Signet Colour Exception).
     static let color = Color(red: 220 / 255, green: 247 / 255, blue: 41 / 255)
 
+    /// SHRINCSnet's own colour, a cyan blue, so the two test networks are
+    /// never mistaken for each other: yellow-green is Signet's alone.
+    static let shrincsnetColor = Color(red: 33 / 255, green: 184 / 255, blue: 242 / 255)
+
+    /// The cell's colour on a network.
+    static func color(for network: BitcoinNetwork) -> Color {
+        network == .shrincsnet ? shrincsnetColor : color
+    }
+
     var size: Size = .subtitle
+    var network: BitcoinNetwork = .signet
 
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: size == .subtitle ? 5 : 7) {
             RoundedRectangle(cornerRadius: cellSide * 0.28, style: .continuous)
-                .fill(Self.color)
+                .fill(Self.color(for: network))
                 .frame(width: cellSide, height: cellSide)
-            Text("Signet")
-                .foregroundStyle(Self.wordColor(colorScheme))
+            Text(network.displayName)
+                .foregroundStyle(Self.wordColor(colorScheme, network: network))
         }
         .font(font)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Signet network, test coins")
+        .accessibilityLabel("\(network.displayName) network, test coins")
     }
 
     private var font: Font {
@@ -62,8 +73,9 @@ struct SignetMark: View {
 
     /// The yellow-green is too faint to read as text on white, so in light
     /// mode the word is the label's ink and only the cell carries the colour.
-    static func wordColor(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? color : .primary
+    /// SHRINCSnet's cyan blue follows the same rule, for one behaviour.
+    static func wordColor(_ scheme: ColorScheme, network: BitcoinNetwork = .signet) -> Color {
+        scheme == .dark ? color(for: network) : .primary
     }
 }
 
@@ -92,11 +104,11 @@ private struct ScreenTitleModifier: ViewModifier {
             content
                 .navigationTitle(title)
                 .toolbar {
-                    if network == .signet {
-                        ToolbarItem(placement: .subtitle) { SignetMark() }
+                    if network.isSignet {
+                        ToolbarItem(placement: .subtitle) { SignetMark(network: network) }
                             .withoutSharedBackground()
                         ToolbarItem(placement: .largeSubtitle) {
-                            SignetMark(size: .largeSubtitle)
+                            SignetMark(size: .largeSubtitle, network: network)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .withoutSharedBackground()
@@ -106,11 +118,11 @@ private struct ScreenTitleModifier: ViewModifier {
             content
                 .navigationTitle(title)
                 .toolbar {
-                    if network == .signet {
+                    if network.isSignet {
                         ToolbarItem(placement: .principal) {
                             VStack(spacing: 1) {
                                 Text(title).font(.headline)
-                                SignetMark()
+                                SignetMark(network: network)
                             }
                             .accessibilityElement(children: .combine)
                         }

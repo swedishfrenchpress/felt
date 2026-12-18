@@ -33,6 +33,9 @@ struct ReceiveView: View {
     @State private var newAddressCount = 0
     /// The payment the takeover is showing was acknowledged with Done.
     @State private var dismissedPaymentID: String?
+    /// When the tab last opened. On SHRINCSnet's one reused address, only a
+    /// payment seen after this is new to the person looking.
+    @State private var openedAt = Date()
     @State private var didCopy = false
     @State private var copiedResetTask: Task<Void, Never>?
     /// While the copy reading runs through the code and the address, when it started.
@@ -54,10 +57,22 @@ struct ReceiveView: View {
     /// The payment seen arriving at the shown address, if any.
     private var incomingPayment: WalletTransaction? {
         guard let address else { return nil }
-        return walletManager.transactions.first {
-            $0.type == .incoming && $0.address == address.address
+        // Every other wallet hands out a fresh address once one is paid, so a
+        // payment to the shown address is always new. SHRINCSnet's wallet
+        // keeps one address, so there only a payment that arrives while
+        // Receive is open takes the screen; earlier ones are in History.
+        let since = walletManager.network == .shrincsnet ? openedAt.addingTimeInterval(-Self.reusedAddressSlack) : nil
+        return walletManager.transactions.first { payment in
+            guard payment.type == .incoming, payment.address == address.address else { return false }
+            guard let since else { return true }
+            return payment.date >= since
         }
     }
+
+    /// How long before the tab opened a payment on the reused address may
+    /// have been first seen and still be new: a sync's clock and the phone's
+    /// can be a little apart.
+    private static let reusedAddressSlack: TimeInterval = 30
 
     /// The payment the takeover shows: seen, and not yet acknowledged.
     private var shownPayment: WalletTransaction? {
@@ -320,7 +335,7 @@ struct ReceiveView: View {
     /// height constant across the takeover so the QR square and address never drop.
     private var actions: some View {
         ZStack(alignment: .bottom) {
-            if walletManager.network == .signet {
+            if walletManager.network.isSignet {
                 VStack(spacing: 12) {
                     InlineNotice(message: SignetFaucetError.unreachable.message, severity: .error)
                         .multilineTextAlignment(.center)
@@ -341,7 +356,7 @@ struct ReceiveView: View {
                     .transition(.opacity)
             } else {
                 VStack(spacing: 12) {
-                    if walletManager.network == .signet {
+                    if walletManager.network.isSignet {
                         // Keep the error line reserved on Signet so a faucet error
                         // never shifts the buttons below it.
                         ZStack(alignment: .center) {
@@ -391,7 +406,7 @@ struct ReceiveView: View {
                     }
                     .disabled(address == nil)
 
-                    if walletManager.network == .signet {
+                    if walletManager.network.isSignet {
                         Button(action: requestSignetBitcoin) {
                             LoadingButtonLabel(title: "Get test bitcoin", isLoading: isRequestingFaucet)
                         }
@@ -399,7 +414,7 @@ struct ReceiveView: View {
                         .disabled(address == nil || isRequestingFaucet)
                         .accessibilityLabel("Get test bitcoin")
                         .accessibilityValue(isRequestingFaucet ? "In progress" : "")
-                        .accessibilityHint("Requests test bitcoin from the Signet faucet to this address")
+                        .accessibilityHint("Requests test bitcoin from the \(walletManager.network.displayName) faucet to this address")
                         .accessibilityIdentifier("receive-faucet")
                     }
                 }
@@ -435,6 +450,7 @@ struct ReceiveView: View {
     // MARK: - Behaviour
 
     private func tabDidOpen() {
+        openedAt = Date()
         // Ready for a copy before one comes, so the first reading starts on time.
         HapticFeedback.prepareCopyReading()
         Task { await walletManager.loadReceiveAddress() }
@@ -450,7 +466,8 @@ struct ReceiveView: View {
     }
 
     private func requestSignetBitcoin() {
-        guard walletManager.network == .signet,
+        let network = walletManager.network
+        guard network.isSignet,
               let targetAddress = address?.address,
               !isRequestingFaucet else { return }
 
@@ -460,7 +477,11 @@ struct ReceiveView: View {
         faucetTask?.cancel()
         faucetTask = Task { @MainActor in
             do {
-                _ = try await SignetFaucetClient.shared.claim(address: targetAddress)
+                if network == .shrincsnet {
+                    _ = try await ShrincsnetFaucetClient.shared.claim(address: targetAddress)
+                } else {
+                    _ = try await SignetFaucetClient.shared.claim(address: targetAddress)
+                }
                 guard !Task.isCancelled else { return }
                 HapticFeedback.impact(.light)
 
@@ -482,15 +503,26 @@ struct ReceiveView: View {
                 isRequestingFaucet = false
                 switch error {
                 case .unreachable, .empty, .busy:
-                    activeSheet = .faucetFallback(error)
-                case .rateLimited, .invalidAddress:
+                    // The other faucets the sheet offers are Signet's;
+                    // SHRINCSnet has only its own, so its failures are said
+                    // in place.
+                    if network == .signet {
+                        activeSheet = .faucetFallback(error)
+                    } else {
+                        faucetError = error.message
+                    }
+                case .rateLimited, .refused, .invalidAddress:
                     faucetError = error.message
                 }
             } catch {
                 guard !Task.isCancelled else { return }
                 HapticFeedback.notification(.error)
                 isRequestingFaucet = false
-                activeSheet = .faucetFallback(.unreachable)
+                if network == .signet {
+                    activeSheet = .faucetFallback(.unreachable)
+                } else {
+                    faucetError = SignetFaucetError.unreachable.message
+                }
             }
         }
     }
