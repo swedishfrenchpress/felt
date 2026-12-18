@@ -16,7 +16,7 @@ enum class DonationCoin(val id: String, val title: String) {
  * `website/donate/index.html` and iOS `BitcoinDonationWay`.
  */
 enum class BitcoinDonationWay(val id: String, val title: String) {
-    OnChain("chain", "On-chain"),
+    OnChain("chain", "On chain"),
     Lightning("ln", "Lightning"),
     SilentPayment("sp", "Silent payment"),
 }
@@ -51,7 +51,7 @@ object DonationCatalog {
 
     val BitcoinOnChain = DonationOption(
         id = "chain",
-        name = "Bitcoin on-chain",
+        name = "Bitcoin on chain",
         address = "bc1q7zvstewkcwq253kfg2ku90rzzftfzr2pdrscmv",
         qrPayload = "BITCOIN:BC1Q7ZVSTEWKCWQ253KFG2KU90RZZFTFZR2PDRSCMV",
         isPlainAddress = false,

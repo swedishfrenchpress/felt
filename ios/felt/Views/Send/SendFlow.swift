@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A payment as the Send tab puts it together. The address comes first: it is
-/// scanned, pasted or typed, because that is how an on-chain payment starts.
+/// scanned, pasted or typed, because that is how an on chain payment starts.
 /// Then the amount, then the review, then what happened, each a step of the
 /// same page with Back between them.
 ///

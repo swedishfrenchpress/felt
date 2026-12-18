@@ -20,7 +20,7 @@ Android.
   <img src="docs/readme/vault.png" width="260" alt="Opening the vault: nine of the 79 secrets lit, and one lane of finished work for each of the phone's six cores">
 </p>
 
-felt holds on-chain bitcoin and nothing else: one seed phrase, one balance, an
+felt holds on chain bitcoin and nothing else: one seed phrase, one balance, an
 address to receive on, and a way to send. You hold the keys. There are no
 accounts, no mints and no Lightning.
 

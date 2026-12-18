@@ -503,7 +503,7 @@ actor WalletEngine {
 
     /// Reserves an external address for a vault move-back and marks it used so
     /// Receive never hands it out. Reveals a fresh address while fewer than 20
-    /// revealed addresses are unused on-chain; otherwise claims the lowest
+    /// revealed addresses are unused on chain; otherwise claims the lowest
     /// unused one so the wallet stays inside the stop gap a restore scans.
     func reserveReceiveAddress() throws -> ReceiveAddress {
         if shrincs != nil { return try receiveAddress() }
@@ -533,7 +533,7 @@ actor WalletEngine {
         _ = wallet.markUsed(keychain: .external, index: derivation.index)
     }
 
-    /// Counts revealed external addresses past the highest on-chain-used index,
+    /// Counts revealed external addresses past the highest on chain-used index,
     /// including in-memory reserved vault destinations that have not been
     /// broadcast yet, so Receive never exceeds the restore scan stop gap.
     private func effectiveExternalGap(in wallet: Wallet, unusedCount: Int) -> Int {

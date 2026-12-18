@@ -80,7 +80,7 @@ internal object SendCopy {
 /**
  * A payment as the Send tab puts it together (iOS `SendFlow`). The address
  * comes first: it is scanned, pasted or typed, because that is how an
- * on-chain payment starts. Then the amount, then the review, then what
+ * on chain payment starts. Then the amount, then the review, then what
  * happened, each a step of the same page with Back between them.
  *
  * The steps and their rules live here, apart from the screen, so they can be

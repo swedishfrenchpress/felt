@@ -903,7 +903,7 @@ private fun WelcomeHeader(
         }
 
         Text(
-            text = "felt is a self-custodial bitcoin wallet for nerds.",
+            text = "felt is a self custodial bitcoin wallet for nerds.",
             style = MaterialTheme.typography.bodyLarge.atSize(16.sp, leading = 1.194f),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

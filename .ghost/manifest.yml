@@ -1,0 +1,4 @@
+schema: ghost.package/v1
+id: felt
+universal: "0.1.0"
+core: [brand]
