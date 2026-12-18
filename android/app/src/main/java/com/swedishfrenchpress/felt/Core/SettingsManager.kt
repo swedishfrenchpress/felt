@@ -156,7 +156,9 @@ class SettingsManager(
         val network = BitcoinNetwork.fromId(settingsStore.networkId)
             ?.takeIf { it in availableNetworks }
             ?: BitcoinNetwork.Bitcoin
-        val customServer = settingsStore.serverUrl(network)?.let { stored ->
+        // A server saved for SHRINCSnet is never used: its own is the only
+        // one, since a Signet server shares its first block.
+        val customServer = settingsStore.serverUrl(network)?.takeIf { network.allowsCustomServer }?.let { stored ->
             (ServerUrlPolicy.validate(stored, network) as? ServerUrlValidation.Allowed)?.normalized
         }
         SettingsState(

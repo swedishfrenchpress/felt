@@ -23,6 +23,9 @@ data class SignetFaucetReceipt(
 /** Factual failures returned when requesting Signet test coins. */
 sealed class SignetFaucetError(val message: String) {
     data class RateLimited(val serverMessage: String) : SignetFaucetError(serverMessage)
+
+    /** The faucet turned the claim down and said why, in its own words. */
+    data class Refused(val serverMessage: String) : SignetFaucetError(serverMessage)
     data object Empty : SignetFaucetError("The faucet is empty right now.")
     data object Busy : SignetFaucetError("Waiting for the next Signet block. Try again in a few minutes.")
     data object InvalidAddress : SignetFaucetError("Couldn't send to this address.")

@@ -458,6 +458,14 @@ internal class SendFlow(
                 FeeSpeed.entries.associateWith { SendPreparation.Failed(SendProblem.NotReady) }
             }
             if (hasCommitted) return@launch
+            // On SHRINCSnet a payment is built from a look at the chain, so
+            // building one can fail for want of the server. That is the fees
+            // not being there: nothing is kept, and Try Again is offered.
+            if (results.isNotEmpty() && results.values.all { (it as? SendPreparation.Failed)?.reason == SendProblem.ServerUnreachable }) {
+                isLoadingFees = false
+                feesUnavailable = true
+                return@launch
+            }
             prepared = results
             preparedAmount = target
             isLoadingFees = false

@@ -167,6 +167,33 @@ android {
     }
 }
 
+// SHRINCSnet's engine is the iPhone's Rust core (ios/ShrincsKit/RustCore),
+// built in place with cargo-ndk: one libshrincs_core.so per processor type,
+// which the app reaches through one JNI function (ShrincsCore). It needs
+// rustup's Android targets and cargo-ndk on the computer that builds.
+val shrincsCore: File = rootProject.file("../ios/ShrincsKit/RustCore")
+val shrincsLibs: File = layout.buildDirectory.dir("shrincs/jniLibs").get().asFile
+val buildShrincsCore by tasks.registering(Exec::class) {
+    description = "Builds SHRINCSnet's Rust engine for Android"
+    inputs.dir(shrincsCore.resolve("src"))
+    inputs.files(shrincsCore.resolve("Cargo.toml"), shrincsCore.resolve("Cargo.lock"))
+    outputs.dir(shrincsLibs)
+    workingDir = shrincsCore
+    val cargoBin = System.getenv("CARGO_HOME")?.let { "$it/bin" } ?: "${System.getProperty("user.home")}/.cargo/bin"
+    val cargo = File(cargoBin, "cargo").takeIf { it.exists() }?.path ?: "cargo"
+    environment("PATH", "$cargoBin${File.pathSeparator}${System.getenv("PATH")}")
+    commandLine(
+        cargo, "ndk",
+        "-t", "arm64-v8a", "-t", "armeabi-v7a", "-t", "x86_64",
+        "--platform", "26",
+        "-o", shrincsLibs.path,
+        "build", "--release", "--lib",
+    )
+    doFirst { environment("ANDROID_NDK_HOME", android.ndkDirectory.path) }
+}
+android.sourceSets.getByName("main").jniLibs.srcDir(shrincsLibs)
+tasks.named("preBuild") { dependsOn(buildShrincsCore) }
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)

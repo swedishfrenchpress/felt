@@ -6,7 +6,9 @@ publish = false
 
 [lib]
 name = "shrincs_core"
-crate-type = ["staticlib", "rlib"]
+# staticlib for the iPhone (sealed by build-xcframework.sh), cdylib for
+# Android (built by the Android app with cargo-ndk), rlib for the tests.
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 # SHRINCSnet's fork of bdk_wallet: Pay-to-Merkle-Root outputs, SHRINCS and
 # P-521 signers. Pinned to the commit that follows SHRINCS BIP 0.2.0.
@@ -16,6 +18,10 @@ bdk_esplora = { version = "0.22.1", default-features = false, features = ["std",
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rand = "0.8"
+
+# Android reaches the core through one JNI function (src/android.rs).
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
 
 # The P2MR descriptors (`mr()`, leaf versions 0xc2 and 0xc4) live in a fork of
 # rust-miniscript 12.x. The patch applies to the whole graph so bdk_chain and

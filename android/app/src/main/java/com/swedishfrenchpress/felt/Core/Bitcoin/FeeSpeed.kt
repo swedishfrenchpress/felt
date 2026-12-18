@@ -10,15 +10,37 @@ import kotlin.math.min
 /** The three speeds the review offers, each tied to a confirmation target. */
 enum class FeeSpeed(
     val title: String,
-    val detail: String,
     val targetBlocks: Int,
 ) {
-    Fast("Fast", "About 10 minutes", targetBlocks = 1),
-    Normal("Normal", "About 1 hour", targetBlocks = 6),
-    Slow("Slow", "About 1 day", targetBlocks = 144);
+    Fast("Fast", targetBlocks = 1),
+    Normal("Normal", targetBlocks = 6),
+    Slow("Slow", targetBlocks = 144);
+
+    /** How long a payment at this speed usually waits on a network with ten-minute blocks. */
+    val detail: String
+        get() = detail(TEN_MINUTES_MS)
+
+    /**
+     * How long a payment at this speed usually waits: its target in blocks,
+     * at the network's block time. "About 10 minutes" on Bitcoin, "About 3
+     * minutes" on SHRINCSnet.
+     */
+    fun detail(blockIntervalMillis: Long): String = "About " + duration(targetBlocks * blockIntervalMillis)
 
     companion object {
         val Default = Normal
+        private const val TEN_MINUTES_MS = 10 * 60_000L
+
+        /** "3 minutes", "1 hour", "6 hours", "1 day": rounded to its largest whole unit. */
+        fun duration(millis: Long): String {
+            val seconds = millis / 1000.0
+            val minutes = Math.round(seconds / 60).toInt()
+            if (minutes < 60) return if (minutes == 1) "1 minute" else "$minutes minutes"
+            val hours = Math.round(seconds / 3600).toInt()
+            if (hours < 24) return if (hours == 1) "1 hour" else "$hours hours"
+            val days = Math.round(seconds / 86_400).toInt()
+            return if (days == 1) "1 day" else "$days days"
+        }
     }
 }
 
@@ -35,17 +57,19 @@ data class FeeRates(private val satPerKwu: Map<FeeSpeed, Long>) {
 
     /**
      * How long a payment that paid [feeSats] for [virtualBytes] usually waits
-     * for its block: about ten minutes at the fast rate, an hour at the
-     * normal one, a day below that.
+     * for its block, by its speed alone: its speed's target in blocks at
+     * [blockIntervalMillis], so about ten minutes at the fast rate, an hour
+     * at the normal one, a day below that, with ten-minute blocks.
      */
-    fun usualWaitMillis(feeSats: Long, virtualBytes: Long): Long {
+    fun usualWaitMillis(feeSats: Long, virtualBytes: Long, blockIntervalMillis: Long = TEN_MINUTES_MS): Long {
         // The fee for each 1000 weight units, the unit the rates are kept in.
         val rate = feeSats.toDouble() * 250.0 / virtualBytes.toDouble()
-        return when {
-            rate >= satPerKwu(FeeSpeed.Fast) -> TEN_MINUTES_MS
-            rate >= satPerKwu(FeeSpeed.Normal) -> 6 * TEN_MINUTES_MS
-            else -> 144 * TEN_MINUTES_MS
+        val speed = when {
+            rate >= satPerKwu(FeeSpeed.Fast) -> FeeSpeed.Fast
+            rate >= satPerKwu(FeeSpeed.Normal) -> FeeSpeed.Normal
+            else -> FeeSpeed.Slow
         }
+        return speed.targetBlocks * blockIntervalMillis
     }
 
     private companion object {
@@ -124,7 +148,7 @@ object FeeEstimates {
         }
         // A faster speed never pays less than a slower one, whatever the
         // server's numbers say.
-        val ceiling = if (network == BitcoinNetwork.Signet) SIGNET_CEILING_SAT_PER_VB else MAX_SAT_PER_VB
+        val ceiling = if (network.isSignet) SIGNET_CEILING_SAT_PER_VB else MAX_SAT_PER_VB
         val slow = satPerVb.getValue(FeeSpeed.Slow).coerceAtMost(ceiling).coerceAtLeast(MIN_SAT_PER_VB)
         val normal = satPerVb.getValue(FeeSpeed.Normal).coerceAtMost(ceiling).coerceAtLeast(slow)
         val fast = satPerVb.getValue(FeeSpeed.Fast).coerceAtMost(ceiling).coerceAtLeast(normal)
@@ -205,15 +229,18 @@ data class MempoolHistogram(
         return blocks.toInt() + 1
     }
 
-    /** How long until that block, from now: ten minutes a block. */
-    fun usualWaitMillis(feeRate: Double): Long =
-        blocksUntilMined(feeRate).toLong() * BLOCK_INTERVAL_MILLIS
+    /** How long until that block, from now, at [blockIntervalMillis] a block. */
+    fun usualWaitMillis(feeRate: Double, blockIntervalMillis: Long = BLOCK_INTERVAL_MILLIS): Long =
+        blocksUntilMined(feeRate).toLong() * blockIntervalMillis
 
     companion object {
         /** A block holds about this much, in vB. */
         const val BLOCK_VSIZE: Double = 1_000_000.0
 
-        /** A block comes about this often. */
+        /**
+         * A block comes about this often on Bitcoin and Signet. A network's
+         * own is [BitcoinNetwork.blockIntervalMillis].
+         */
         const val BLOCK_INTERVAL_MILLIS: Long = 10 * 60_000L
 
         /** Cap ETA calculations at 10,000 blocks (~70 days). */

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
+import com.swedishfrenchpress.felt.ui.components.LocalWalletNetwork
 import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.ui.components.morphBlur
 import com.swedishfrenchpress.felt.ui.theme.FeltMotion
@@ -104,8 +105,12 @@ fun BlockConfirmationCard(
     }
     val now = nowMillis ?: ticking
     val uses24HourClock = DateDisplay.systemUses24HourClock
-    val model = remember(story, blocks, now, uses24HourClock) {
-        BlockConfirmation.of(story, blocks, now, DateDisplay(uses24HourClock = uses24HourClock))
+    // The network's usual block time: two and a half minutes on SHRINCSnet.
+    val blockInterval = LocalWalletNetwork.current.blockIntervalMillis
+    val model = remember(story, blocks, now, uses24HourClock, blockInterval) {
+        BlockConfirmation.of(
+            story, blocks, now, DateDisplay(uses24HourClock = uses24HourClock), blockIntervalMillis = blockInterval,
+        )
     }
     BlockConfirmationContent(
         model = model,

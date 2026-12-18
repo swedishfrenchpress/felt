@@ -30,6 +30,16 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
+      # SHRINCSnet's engine is the iPhone's Rust core (ios/ShrincsKit/RustCore),
+      # built for Android by the app's buildShrincsCore task with cargo-ndk.
+      - name: Set up Rust for SHRINCSnet's engine
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
       - name: Decode release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.FELT_KEYSTORE_BASE64 }}

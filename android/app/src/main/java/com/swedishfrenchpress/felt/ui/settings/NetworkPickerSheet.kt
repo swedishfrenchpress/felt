@@ -11,8 +11,9 @@ import com.swedishfrenchpress.felt.ui.components.SelectionRow
 
 /**
  * Which chain the wallet runs on: [networks] are the ones this build offers
- * (Regtest only in a debug build). The same seed has a separate wallet on
- * each, so switching shows that network's own balance.
+ * (Bitcoin, Signet and SHRINCSnet in every build, Regtest only in a debug
+ * build). The same seed has a separate wallet on each, so switching shows
+ * that network's own balance.
  */
 @Composable
 internal fun NetworkPickerSheet(
@@ -49,4 +50,5 @@ private fun BitcoinNetwork.summary(): String = when (this) {
     BitcoinNetwork.Bitcoin -> "Real bitcoin."
     BitcoinNetwork.Signet -> "A test network. Its coins are worth nothing."
     BitcoinNetwork.Regtest -> "A private test chain on your own computer."
+    BitcoinNetwork.Shrincsnet -> "A test network for post-quantum locks. Its coins are worth nothing, and it may be reset."
 }

@@ -57,11 +57,13 @@ sealed interface BitcoinRequestParse {
 
 /**
  * What an address's spelling says it is for. Testnet and Signet spell their
- * addresses alike, so they are one answer.
+ * addresses alike, so they are one answer. SHRINCSnet's own addresses
+ * (Pay-to-Merkle-Root) are told apart from those.
  */
 enum class AddressNetwork(val spokenName: String) {
     Mainnet("Bitcoin mainnet"),
     Test("a test network"),
+    Shrincsnet("SHRINCSnet"),
     Regtest("Regtest"),
 }
 
@@ -87,6 +89,7 @@ object BitcoinRequestCopy {
             BitcoinNetwork.Bitcoin -> "Bitcoin mainnet"
             BitcoinNetwork.Signet -> "Signet"
             BitcoinNetwork.Regtest -> "Regtest"
+            BitcoinNetwork.Shrincsnet -> "SHRINCSnet"
         }
 }
 
@@ -184,6 +187,7 @@ object BitcoinRequestParser {
             BitcoinAddressValidator.AddressFamily.Mainnet -> AddressNetwork.Mainnet
             BitcoinAddressValidator.AddressFamily.TestBech32,
             BitcoinAddressValidator.AddressFamily.TestBase58 -> AddressNetwork.Test
+            BitcoinAddressValidator.AddressFamily.TestPayToMerkleRoot -> AddressNetwork.Shrincsnet
             BitcoinAddressValidator.AddressFamily.RegtestBech32 -> AddressNetwork.Regtest
         }
 

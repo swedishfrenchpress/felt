@@ -4,8 +4,10 @@ import android.content.Context
 import android.os.Build
 import android.os.PowerManager
 import android.text.format.DateFormat
+import java.io.File
 import androidx.compose.material3.SnackbarHostState
 import com.swedishfrenchpress.felt.BuildConfig
+import com.swedishfrenchpress.felt.Core.Bitcoin.ShrincsnetReadingStore
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.DebugLaunch
 import com.swedishfrenchpress.felt.Core.Navigation.NavigationManager
@@ -38,6 +40,9 @@ class AppContainer(
         syncsAutomatically = runtimePolicy.syncAutomatically,
         // Only a debug build can be launched into a known state.
         allowsDebugLaunch = BuildConfig.DEBUG,
+        // SHRINCSnet's readings of the wallet's payments, in the app's
+        // cache: they can be read again, and go with the wallet.
+        shrincsnetReadings = ShrincsnetReadingStore(File(appContext.cacheDir, "shrincsnet-readings.json")),
     )
     val priceService = dependencies.priceService(settingsStore)
     val appUpdateManager = dependencies.appUpdateManager(appContext, settingsStore, runtimePolicy)

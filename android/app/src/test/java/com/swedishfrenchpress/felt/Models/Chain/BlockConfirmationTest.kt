@@ -128,6 +128,20 @@ class BlockConfirmationTest {
     private fun blocks(minutesAgo: List<Double>, tip: Long = 978_929): List<ChainBlock> =
         minutesAgo.mapIndexed { index, minutes -> ChainBlock(tip - index, now - (minutes * minute).toLong()) }
 
+    /**
+     * On SHRINCSnet a five-minute wait is two blocks, so one block since is
+     * not enough to call the payment late, and two are.
+     */
+    @Test
+    fun lateCountsBlocksAtTheNetworksBlockTime() {
+        val sentAt = now - 8 * minute
+        val interval = BitcoinNetwork.Shrincsnet.blockIntervalMillis
+        assertNull(BlockConfirmation.minutesLate(sentAt, 300_000L, now, blocks(listOf(4.0, 9.0, 12.0)), interval))
+        assertEquals(3, BlockConfirmation.minutesLate(sentAt, 300_000L, now, blocks(listOf(2.0, 5.0, 9.0)), interval))
+        // With ten-minute blocks the same wait is one block, and one is enough.
+        assertEquals(3, BlockConfirmation.minutesLate(sentAt, 300_000L, now, blocks(listOf(4.0, 9.0, 12.0))))
+    }
+
     @Test
     fun pastDueWithNoBlockSinceIsDueNowNotLate() {
         // Sent 26 min ago, due in one block; the newest block is 30 min old.
@@ -423,6 +437,14 @@ class BlockConfirmationTest {
             minutes += 0.5
         }
         assertEquals("in ~10 min", NewestBlocks.upcomingLabel(0.0, BitcoinNetwork.Bitcoin))
+        // SHRINCSnet's blocks come every two and a half minutes.
+        assertEquals("in ~2 min", NewestBlocks.upcomingLabel(1.0, BitcoinNetwork.Shrincsnet))
+        assertEquals("soon", NewestBlocks.upcomingLabel(2.0, BitcoinNetwork.Shrincsnet))
+        assertEquals(
+            NewestBlocks.upcomingFill(10.0, BitcoinNetwork.Bitcoin),
+            NewestBlocks.upcomingFill(2.5, BitcoinNetwork.Shrincsnet),
+            0.0001,
+        )
         assertEquals("in ~7 min", NewestBlocks.upcomingLabel(3.0, BitcoinNetwork.Signet))
         assertEquals("soon", NewestBlocks.upcomingLabel(9.6, BitcoinNetwork.Bitcoin))
         assertEquals("next", NewestBlocks.upcomingLabel(30.0, BitcoinNetwork.Regtest))

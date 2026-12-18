@@ -1680,7 +1680,8 @@ refinements, after a review that argued against the endless turn.
 
 *Added 2026-12-16, iOS, on SHRINCSnet only (exploratory). Picked from
 Slots, Bytes and Figure, then refined, in a prototype of Checked by
-SHRINCSnet.*
+SHRINCSnet. On Android since 2026-12-18 (`ShrincsKeyFigure.kt`, inside
+`ShrincsnetCheckSection.kt` on `RailAccordion.kt`).*
 
 - **What it is:** a SHRINCS key drawn as its two trees, inside Checked by
   SHRINCSnet once it is read and opened, on a payment out only. On the left

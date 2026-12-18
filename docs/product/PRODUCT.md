@@ -607,7 +607,10 @@ every spend through the SHRINCS leaf.
   elsewhere may have signed on another phone, so their key signs
   statelessly (5,777 bytes), as SHRINCS requires. The counters are deleted
   with the wallet, so nothing named after its key stays on the phone, and
-  words restored on the same phone sign statelessly too.
+  words restored on the same phone sign statelessly too. On Android the
+  counters live in the app's no-backup files (`no_backup/shrincs-state`),
+  which Android's backup and device transfer never copy, and are started
+  in every build, since every build offers SHRINCSnet.
 - Ordinary coins a wallet got on SHRINCSnet before this (to `tb1q`
   addresses) are not shown or spent.
 - The engine is `ios/ShrincsKit`: Rust on SHRINCSnet's fork of BDK
@@ -618,7 +621,12 @@ every spend through the SHRINCS leaf.
   can be seen from outside it, so the wallet's own BDK never runs code built
   for SHRINCSnet. Its calls to the server run as BDK's rounds do: off Swift's
   shared threads, and given up on past the round's deadline. Its licences
-  are in Settings, Licenses.
+  are in Settings, Licenses. Android uses the same Rust core, built in
+  place for each processor type by the app's `buildShrincsCore` Gradle task
+  with cargo-ndk, as a library of its own (`libshrincs_core.so`) reached
+  through one JNI function; `BdkWalletEngine` hands it every call on
+  SHRINCSnet, and the core's server calls run on the engine's server
+  threads under the same deadlines as BDK's rounds.
 
 The network choice is remembered across launches. Each network has its own
 store and its own server setting; the seed is the same on all of them. An

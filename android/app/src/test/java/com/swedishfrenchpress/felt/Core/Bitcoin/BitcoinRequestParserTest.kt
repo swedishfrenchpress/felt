@@ -86,6 +86,27 @@ class BitcoinRequestParserTest {
         assertEquals(BitcoinRequestParse.Unsupported, parse("bitcoin:$address?amount=21000001"))
     }
 
+    /**
+     * Signet and SHRINCSnet spell their addresses alike, but only SHRINCSnet
+     * knows Pay-to-Merkle-Root. On Signet such an address is refused:
+     * nothing there guards coins sent to it.
+     */
+    @Test
+    fun signetRefusesAShrincsnetAddress() {
+        val payToMerkleRoot = "tb1zwqxwmd4mdh8mzercf5zgz9krrmvm6xapdlp3lufxnk9txfez2wsqqkv4ss"
+        assertEquals(wrong(AddressNetwork.Shrincsnet, BitcoinNetwork.Signet), parse(payToMerkleRoot, BitcoinNetwork.Signet))
+        assertEquals(
+            "This address is for SHRINCSnet. This wallet is on Signet.",
+            wrong(AddressNetwork.Shrincsnet, BitcoinNetwork.Signet).message,
+        )
+        assertEquals(wrong(AddressNetwork.Shrincsnet, BitcoinNetwork.Bitcoin), parse(payToMerkleRoot))
+        assertEquals(BitcoinRequest(payToMerkleRoot), valid(payToMerkleRoot, BitcoinNetwork.Shrincsnet))
+        // An ordinary test address is still Signet's, and SHRINCSnet pays it too.
+        assertEquals(BitcoinRequest(signetAddress), valid(signetAddress, BitcoinNetwork.Signet))
+        assertEquals(BitcoinRequest(signetAddress), valid(signetAddress, BitcoinNetwork.Shrincsnet))
+        assertEquals(wrong(AddressNetwork.Mainnet, BitcoinNetwork.Shrincsnet), parse(address, BitcoinNetwork.Shrincsnet))
+    }
+
     @Test
     fun anAddressForAnotherNetworkIsRejected() {
         assertEquals(wrong(AddressNetwork.Test, BitcoinNetwork.Bitcoin), parse(signetAddress))

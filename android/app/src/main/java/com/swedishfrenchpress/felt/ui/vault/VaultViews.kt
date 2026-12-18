@@ -1,6 +1,5 @@
 package com.swedishfrenchpress.felt.ui.vault
 
-import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.ui.components.LocalWalletNetwork
 import com.swedishfrenchpress.felt.ui.components.SignetMark
 import com.swedishfrenchpress.felt.ui.components.SignetMarkSize
@@ -871,7 +870,7 @@ internal fun VaultScaffold(
                                 Text(title, style = FeltTheme.type.sheetTitle)
                             }
                         }
-                    } else if (LocalWalletNetwork.current == BitcoinNetwork.Signet) {
+                    } else if (LocalWalletNetwork.current.isSignet) {
                         SignetMark(SignetMarkSize.Title)
                     }
                 },

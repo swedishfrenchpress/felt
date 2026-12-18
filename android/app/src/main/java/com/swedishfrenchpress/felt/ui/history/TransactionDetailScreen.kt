@@ -268,6 +268,24 @@ fun TransactionDetailScreen(
                                 formatter.formatWalletSats(fee, settings.useBitcoinSymbol)
                             }
                         }
+                        // What SHRINCS put into this payment, on SHRINCSnet.
+                        val shrincsDetails = walletState.shrincs?.transactions?.get(shown.id)
+                        val shrincsCheck: (@Composable () -> Unit)? = shrincsDetails
+                            ?.takeIf {
+                                walletState.network == BitcoinNetwork.Shrincsnet &&
+                                    (it.spends.isNotEmpty() || it.paysShrincsAddress)
+                            }
+                            ?.let { details ->
+                                {
+                                    ShrincsnetCheckSection(
+                                        transaction = shown,
+                                        details = details,
+                                        wallet = walletState.shrincs,
+                                        readings = walletManager.shrincsnetReadings,
+                                        useBitcoinSymbol = settings.useBitcoinSymbol,
+                                    )
+                                }
+                            }
                         TransactionReceiptContent(
                             transaction = shown,
                             blocks = walletState.recentBlocks,
@@ -278,6 +296,8 @@ fun TransactionDetailScreen(
                             onCopy = onCopy,
                             onOpenExplorer = explorerUrl?.let { url -> { context.openInBrowser(url) } },
                             espressoCheck = checkSection,
+                            shrincsRow = ShrincsReceipt.row(shown, shrincsDetails),
+                            shrincsCheck = shrincsCheck,
                         )
                     }
                 }
@@ -308,6 +328,10 @@ internal fun TransactionReceiptContent(
     nowMillis: Long? = null,
     /** Fiat is on: its line is held before the price arrives, so nothing under it moves when it does. */
     holdsSecondaryLine: Boolean = false,
+    /** On SHRINCSnet, the one thing that sets a payment apart, as label and value ([ShrincsReceipt.row]). */
+    shrincsRow: Pair<String, String>? = null,
+    /** On SHRINCSnet, SHRINCSnet's own second opinion ([ShrincsnetCheckSection]), with its statistics inside. */
+    shrincsCheck: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -343,6 +367,15 @@ internal fun TransactionReceiptContent(
                     trailingIcon = field.copyValue?.let { Icons.Outlined.ContentCopy },
                 )
             }
+            // On SHRINCSnet, the one thing that sets a payment apart.
+            if (shrincsRow != null) {
+                InspectorRow(
+                    style = InspectorRowStyle.History,
+                    label = shrincsRow.first,
+                    value = shrincsRow.second,
+                    modifier = Modifier.testTag(ShrincsnetTags.ReceiptRow),
+                )
+            }
             // The explorer link joins the detail rows: it is reference
             // material, not an action.
             if (onOpenExplorer != null) {
@@ -353,6 +386,9 @@ internal fun TransactionReceiptContent(
                 )
             }
         }
+        // SHRINCSnet's own second opinion, as Espresso's check is on a
+        // vault's receipts, with its Statistics for nerds inside.
+        shrincsCheck?.invoke()
         // Espresso's check goes here: on a vault payment's receipt, what
         // Espresso's own list says about the vault (iOS `EspressoCheckSection`).
         espressoCheck?.invoke()
