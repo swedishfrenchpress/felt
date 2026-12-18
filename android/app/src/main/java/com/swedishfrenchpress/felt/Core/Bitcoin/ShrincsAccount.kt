@@ -36,7 +36,7 @@ class ShrincsAccount(
      */
     val stateDirectory: File,
     /** The core itself; a test stands in for it. */
-    private val core: (String) -> String = { ShrincsCore.call(it) },
+    private val core: (String) -> String = ::callCore,
 ) {
     init {
         require(shrincsSeed.size == 48 && p521Seed.size == 32) { "SHRINCS seeds are 48 and 32 bytes." }
@@ -119,6 +119,18 @@ class ShrincsAccount(
 
 /** The SHRINCS core said no, in its own words. */
 class ShrincsException(message: String) : Exception(message)
+
+/**
+ * Asks the core. A phone that cannot load its library answers with an
+ * ordinary error, as a server that does not answer does. Every caller
+ * handles that, so making a wallet goes on, on any network, and a wallet
+ * left on SHRINCSnet opens to an error instead of stopping the app.
+ */
+internal fun callCore(request: String): String = try {
+    ShrincsCore.call(request)
+} catch (error: LinkageError) {
+    throw ShrincsException("SHRINCSnet's engine could not be loaded on this phone.")
+}
 
 internal fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 

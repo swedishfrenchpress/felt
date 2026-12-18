@@ -66,6 +66,23 @@ class ShrincsWalletTest {
         assertEquals("c9add88a7b47cdb42a5b6d6eeef143a31b313cdb354d04bed7d7f0ad4209e171", account.p521Seed.toHex())
     }
 
+    /**
+     * A phone that cannot load the core's library gets an ordinary error,
+     * every time, so making a wallet goes on and SHRINCSnet opens to an
+     * error. These tests run without the library, as such a phone would.
+     */
+    @Test
+    fun aCoreThatCannotLoadIsAnOrdinaryError() {
+        repeat(2) {
+            try {
+                callCore("""{"op":"describe"}""")
+                fail("Expected a ShrincsException")
+            } catch (expected: ShrincsException) {
+                assertTrue(expected.message.orEmpty().contains("could not be loaded"))
+            }
+        }
+    }
+
     /** RFC 5869's first SHA-256 test case. */
     @Test
     fun hkdfFollowsTheRfc() {
