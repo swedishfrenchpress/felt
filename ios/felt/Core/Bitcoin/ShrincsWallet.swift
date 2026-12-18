@@ -31,7 +31,9 @@ enum ShrincsKeys {
     /// iCloud and computer backups, and so out of a new phone set up from
     /// one. A copied counter could sign twice with the same one-time key.
     static var stateDirectory: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let base = IntegrationTestConfig.isHostingUnitTests
+            ? IntegrationTestConfig.unitTestFolder
+            : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         var directory = stateDirectoryForTests ?? base.appendingPathComponent("shrincs-state", isDirectory: true)
         try? FileManager.default.createDirectory(
             at: directory,
@@ -50,11 +52,8 @@ enum ShrincsKeys {
     /// New words were just made in this app: their SHRINCS key has never
     /// signed anywhere, so it may start counting. Called once, at creation,
     /// on every network: the key is the same whichever network the wallet is
-    /// on when it first spends on SHRINCSnet. Only in a build that offers
-    /// SHRINCSnet: in any other, the words are never handed to the SHRINCS
-    /// core at all.
+    /// on when it first spends on SHRINCSnet.
     static func registerFreshWords(_ mnemonic: String) async {
-        guard BitcoinNetwork.offersSHRINCSnet else { return }
         do {
             try await account(mnemonic: mnemonic).register()
         } catch {

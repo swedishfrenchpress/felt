@@ -348,8 +348,8 @@ Welcome, then Create or Restore.
   ("Couldn't connect to this server"), and "Use default" restores it. The
   screen explains: "felt asks this server about your addresses. Use your own
   server for more privacy."
-- Network: Bitcoin or Signet, offered in every build, SHRINCSnet in a debug
-  build, and Regtest in a debug build in the Simulator only. Bitcoin unless another is chosen. Each network
+- Network: Bitcoin, Signet or SHRINCSnet, offered in every build, and
+  Regtest in a debug build in the Simulator only. Bitcoin unless another is chosen. Each network
   has its own wallet store and its own server; the seed stays the same, and
   switching back shows the wallet as it was.
 - Delete wallet.
@@ -500,11 +500,11 @@ offered in any debug build, on a phone too, since `adb reverse` lets the phone
 reach the computer's server; a release build never offers it. A wallet left on
 Regtest opens on Bitcoin in a build that does not offer it.
 
-SHRINCSnet is offered in debug builds only, on a phone too. It is a custom
-signet run by a third party, with post-quantum soft-fork proposals live (P2MR
-outputs checked with SHRINCS signatures). Its consensus code is unreviewed and
-the chain may be reset, so a release build never offers it, and a wallet left
-on it opens on Bitcoin there. It shares Signet's first block and address
+SHRINCSnet is offered in every build, TestFlight included: felt is a wallet
+for developers and the curious, and SHRINCSnet is there to be tried. It is a
+custom signet run by a third party, with post-quantum soft-fork proposals live
+(P2MR outputs checked with SHRINCS signatures). Its consensus code is
+unreviewed and the chain may be reset; its coins are test coins. It shares Signet's first block and address
 spelling, but has its own store, its own server
 (`https://mempool.shrincsnet.com/api`, with no backup) and its own explorer.
 That server is the only one: the Server row is hidden in Settings, and a

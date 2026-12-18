@@ -44,19 +44,17 @@ final class BitcoinNetworkTests: XCTestCase {
     }
 
     /// The tests run a debug build in the Simulator, the one place Regtest is
-    /// offered. SHRINCSnet is in every debug build.
+    /// offered. SHRINCSnet is in every build.
     func testEveryNetworkIsOfferedInTheSimulator() {
         XCTAssertTrue(BitcoinNetwork.offersRegtest)
-        XCTAssertTrue(BitcoinNetwork.offersSHRINCSnet)
         XCTAssertEqual(BitcoinNetwork.available, [.bitcoin, .signet, .shrincsnet, .regtest])
     }
 
     /// The tests run a debug build, so what keeps a release build right is in
-    /// the source. Bitcoin and Signet are offered in every build. The only
-    /// conditions are the one that keeps Regtest to the Simulator and the one
-    /// that keeps SHRINCSnet to debug builds. The Network row in Settings is in
-    /// every build.
-    func testOnlyRegtestAndSHRINCSnetDependOnTheBuild() throws {
+    /// the source. Bitcoin, Signet and SHRINCSnet are offered in every build.
+    /// The only condition is the one that keeps Regtest to the Simulator. The
+    /// Network row in Settings is in every build.
+    func testOnlyRegtestDependsOnTheBuild() throws {
         let app = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()   // feltTests
             .deletingLastPathComponent()   // ios
@@ -74,12 +72,12 @@ final class BitcoinNetworkTests: XCTestCase {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.hasPrefix("#if") }
         XCTAssertEqual(
-            conditions, ["#if DEBUG && targetEnvironment(simulator)", "#if DEBUG"],
-            "Only Regtest and SHRINCSnet may depend on the build"
+            conditions, ["#if DEBUG && targetEnvironment(simulator)"],
+            "Only Regtest may depend on the build"
         )
         XCTAssertTrue(
-            network.contains("var networks: [BitcoinNetwork] = [.bitcoin, .signet]"),
-            "Bitcoin and Signet must be offered in every build"
+            network.contains("var networks: [BitcoinNetwork] = [.bitcoin, .signet, .shrincsnet]"),
+            "Bitcoin, Signet and SHRINCSnet must be offered in every build"
         )
 
         let settings = try String(

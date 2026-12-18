@@ -339,6 +339,14 @@ final class ShrincsWalletTests: XCTestCase {
         XCTAssertFalse(backend(address: "tb1zother", cache: url).hasCache)
     }
 
+    /// The tests run inside the app. A wallet any test deletes takes only the
+    /// tests' own counters with it, never the app's.
+    func testUnitTestsKeepCountersOfTheirOwn() {
+        ShrincsKeys.stateDirectoryForTests = nil
+        XCTAssertTrue(IntegrationTestConfig.isHostingUnitTests)
+        XCTAssertTrue(ShrincsKeys.stateDirectory.path.hasPrefix(IntegrationTestConfig.unitTestFolder.path))
+    }
+
     /// A wallet's counters go with it. The same words can then only come
     /// back by being restored, and restored words sign the stateless way.
     func testTheCountersGoWithTheWallet() async throws {

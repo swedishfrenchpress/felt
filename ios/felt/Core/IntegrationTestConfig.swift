@@ -23,6 +23,22 @@ import Foundation
 struct IntegrationTestConfig {
     private static var environment: [String: String] { ProcessInfo.processInfo.environment }
 
+    /// The app is hosting the unit tests, which run inside it and share its
+    /// files. The SHRINCS counters, which a test reaches through a wallet it
+    /// deletes, are then kept in `unitTestFolder`, so no test deletes the
+    /// app's own.
+    static let isHostingUnitTests: Bool = {
+        #if DEBUG
+        return ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        #else
+        return false
+        #endif
+    }()
+
+    /// Where that state lives while the unit tests run.
+    static let unitTestFolder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("felt-unit-tests-\(UUID().uuidString)", isDirectory: true)
+
     /// Whether we're running in integration test mode
     static var isEnabled: Bool {
         #if DEBUG

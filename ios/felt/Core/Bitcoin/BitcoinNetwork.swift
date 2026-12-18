@@ -132,14 +132,14 @@ enum BitcoinNetwork: String, CaseIterable, Codable, Identifiable, Sendable {
     /// One SQLite file per network, so switching never mixes chains.
     var databaseFilename: String { "wallet-\(rawValue).sqlite" }
 
-    /// The networks the Network setting offers. Bitcoin and Signet are in
-    /// every build. Regtest is only in a debug build running in the Simulator:
-    /// its server runs on the developer's Mac, and only the Simulator reaches
-    /// the Mac as localhost. On a phone it could never connect. SHRINCSnet is
-    /// in every debug build, on a phone too, and never in a release build.
+    /// The networks the Network setting offers. Bitcoin, Signet and
+    /// SHRINCSnet are in every build: felt is a wallet for developers and
+    /// the curious, who come to try SHRINCSnet. Regtest is only in a debug
+    /// build running in the Simulator: its server runs on the developer's
+    /// Mac, and only the Simulator reaches the Mac as localhost. On a phone
+    /// it could never connect.
     static var available: [BitcoinNetwork] {
-        var networks: [BitcoinNetwork] = [.bitcoin, .signet]
-        if offersSHRINCSnet { networks.append(.shrincsnet) }
+        var networks: [BitcoinNetwork] = [.bitcoin, .signet, .shrincsnet]
         if offersRegtest { networks.append(.regtest) }
         return networks
     }
@@ -148,16 +148,6 @@ enum BitcoinNetwork: String, CaseIterable, Codable, Identifiable, Sendable {
     /// earlier build opens on Bitcoin in one that does not.
     static var offersRegtest: Bool {
         #if DEBUG && targetEnvironment(simulator)
-        true
-        #else
-        false
-        #endif
-    }
-
-    /// Whether this build offers SHRINCSnet. A wallet left on SHRINCSnet by a
-    /// debug build opens on Bitcoin in a release build.
-    static var offersSHRINCSnet: Bool {
-        #if DEBUG
         true
         #else
         false
