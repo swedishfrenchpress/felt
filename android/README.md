@@ -18,6 +18,15 @@ network. It has not been tried on a real Android phone or on mainnet.
 You need a JDK, 17 or later, and an Android SDK (point `local.properties` or
 `ANDROID_HOME` at it). Gradle runs on JDK 21 and fetches it if it is missing.
 
+SHRINCSnet's engine is the iPhone's Rust core (`ios/ShrincsKit/RustCore`),
+which the build compiles for Android with cargo-ndk. It needs Rust with the
+Android targets, and cargo-ndk:
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk
+```
+
 ```sh
 ./gradlew --no-daemon :app:assembleDebug
 ```

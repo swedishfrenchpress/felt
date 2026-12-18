@@ -14,8 +14,15 @@ object BitcoinAddressValidator {
         /** `bc1…`, `1…`, `3…`. */
         Mainnet,
 
-        /** `tb1…`: testnet and signet share it. */
+        /** `tb1…`: testnet and signet share it, and SHRINCSnet spells its own alike. */
         TestBech32,
+
+        /**
+         * `tb1z…`: a test network's Pay-to-Merkle-Root address, segwit
+         * version 2. Only SHRINCSnet knows it: on Signet nothing guards such
+         * an output, and coins sent to it could be taken by anyone.
+         */
+        TestPayToMerkleRoot,
 
         /** `bcrt1…`. */
         RegtestBech32,
@@ -25,7 +32,8 @@ object BitcoinAddressValidator {
 
         fun matches(network: BitcoinNetwork): Boolean = when (this) {
             Mainnet -> network == BitcoinNetwork.Bitcoin
-            TestBech32 -> network == BitcoinNetwork.Signet
+            TestBech32 -> network.isSignet
+            TestPayToMerkleRoot -> network == BitcoinNetwork.Shrincsnet
             RegtestBech32 -> network == BitcoinNetwork.Regtest
             TestBase58 -> network != BitcoinNetwork.Bitcoin
         }
@@ -125,7 +133,9 @@ object BitcoinAddressValidator {
         } else {
             encodingIsBech32m
         }
-        return family.takeIf { valid }
+        if (!valid) return null
+        // Segwit version 2 on a test network: SHRINCSnet's Pay-to-Merkle-Root.
+        return if (family == AddressFamily.TestBech32 && version == 2) AddressFamily.TestPayToMerkleRoot else family
     }
 
     private fun hrpExpand(hrp: String): List<Int> {

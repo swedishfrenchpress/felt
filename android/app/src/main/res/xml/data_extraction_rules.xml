@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Nothing leaves the phone, by cloud backup or by device transfer. The
+    SHRINCS counters in no_backup/shrincs-state (the root domain) above all
+    must never be copied: a copied counter could sign twice with the same
+    one-time key.
+-->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

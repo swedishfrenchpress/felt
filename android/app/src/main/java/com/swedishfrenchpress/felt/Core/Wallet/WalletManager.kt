@@ -39,6 +39,7 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.ReceiveAddress
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendOutcome
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
+import com.swedishfrenchpress.felt.Core.Bitcoin.ShrincsnetReadingStore
 import com.swedishfrenchpress.felt.Core.Bitcoin.TransactionMapping
 import com.swedishfrenchpress.felt.Core.Bitcoin.WalletEngine
 import com.swedishfrenchpress.felt.Core.Bitcoin.WalletSnapshot
@@ -93,6 +94,11 @@ class WalletManager(
     private val backupServers: (BitcoinNetwork, String) -> List<String> = ::standardBackupServers,
     /** Where the wallet's own background work runs; the main thread in the app. */
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /**
+     * SHRINCSnet's readings of the wallet's payments, kept for receipts and
+     * deleted with the wallet. Null where nothing keeps them (tests).
+     */
+    val shrincsnetReadings: ShrincsnetReadingStore? = null,
 ) {
     private val exceptionHandler = CoroutineExceptionHandler { _, error ->
         AppLogger.wallet.error("Unhandled wallet coroutine error", error)
@@ -434,6 +440,8 @@ class WalletManager(
                 engine.close()
                 secureStorage.deleteMnemonic()
                 engine.deleteStoredWallets()
+                // SHRINCSnet's readings of its payments go with it.
+                shrincsnetReadings?.forget()
                 paymentNotifier?.forgetAll()
                 onWalletDeleted?.invoke()
                 usualWaits.clear()
@@ -442,7 +450,7 @@ class WalletManager(
                     walletStore.removeAllWalletData()
                     settingsManager.onboardingCompleted = false
                     settingsManager.walletRestoreIncomplete = false
-                    val nextNetwork = if (mutableState.value.network == BitcoinNetwork.Signet) {
+                    val nextNetwork = if (mutableState.value.network.isSignet) {
                         settingsManager.setNetwork(BitcoinNetwork.Bitcoin)
                         BitcoinNetwork.Bitcoin
                     } else {
@@ -946,18 +954,19 @@ class WalletManager(
     /**
      * How long a payment this wallet made usually waits for its block, counted
      * from [sentAtMillis]. Read from the mempool: the payments paying more
-     * than it fill the coming blocks first, ten minutes a block. If the
-     * mempool cannot be read, from its fee against the going rates instead:
-     * about ten minutes at the fast rate, an hour at the normal one, a day
-     * below that. Null when the fee or both readings are not known, as for a
-     * payment someone else made. Worked out once per payment, so its
-     * countdown never jumps.
+     * than it fill the coming blocks first, at the network's block time. If
+     * the mempool cannot be read, from its fee against the going rates
+     * instead: about ten minutes at the fast rate, an hour at the normal one,
+     * a day below that, with ten-minute blocks. Null when the fee or both
+     * readings are not known, as for a payment someone else made. Worked out
+     * once per payment, so its countdown never jumps.
      */
     suspend fun usualWaitMillis(txid: String, fee: Long, sentAtMillis: Long = nowMillis()): Long? {
         usualWaits[txid]?.let { return it }
         if (fee <= 0L) return null
         val size = transactionVirtualSize(txid)?.takeIf { it > 0L } ?: return null
         val feeRate = fee.toDouble() / size.toDouble()
+        val blockInterval = mutableState.value.network.blockIntervalMillis
         val histogram = try {
             engine.mempoolHistogram()
         } catch (cancellation: CancellationException) {
@@ -968,14 +977,14 @@ class WalletManager(
         val wait = if (histogram != null && histogram.bands.isNotEmpty()) {
             // The queue is as it stands now, so the wait runs from now: a
             // payment looked at an hour after it was sent is not an hour late.
-            (nowMillis() - sentAtMillis).coerceAtLeast(0L) + histogram.usualWaitMillis(feeRate)
+            (nowMillis() - sentAtMillis).coerceAtLeast(0L) + histogram.usualWaitMillis(feeRate, blockInterval)
         } else {
             val known = waitRates
             if (known == null || nowMillis() - known.second > USUAL_WAIT_RATES_MAX_AGE_MS) {
                 feeRates()?.let { waitRates = it to nowMillis() }
             }
             val rates = waitRates?.first ?: return null
-            rates.usualWaitMillis(fee, size)
+            rates.usualWaitMillis(fee, size, blockInterval)
         }
         usualWaits[txid] = wait
         return wait
@@ -1033,6 +1042,8 @@ class WalletManager(
     suspend fun updateServer(url: String?): ServerUpdateResult {
         val raw = url?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
         val network = settingsManager.state.value.network
+        // SHRINCSnet has one server, its own, so there is nothing to choose.
+        if (!network.allowsCustomServer) return ServerUpdateResult.Unreachable
         val custom = if (raw == null) {
             null
         } else {
@@ -1088,6 +1099,7 @@ class WalletManager(
                         recentBlocks = emptyList(),
                         transactions = emptyList(),
                         transactionUpdateVersion = 0L,
+                        shrincs = null,
                     )
                 }
             }
@@ -1177,6 +1189,7 @@ class WalletManager(
                 onWalletReplaced?.invoke()
             }
             engine.deleteStoredWallets()
+            shrincsnetReadings?.forget()
             paymentNotifier?.forgetAll()
             publishMutex.withLock {
                 walletStore.removeAllWalletData()
@@ -1197,6 +1210,11 @@ class WalletManager(
                         network = network,
                     )
                 }
+            }
+            if (!restoring) {
+                // The words were made here and have signed nowhere: their
+                // SHRINCS key may keep a counter on this phone, for SHRINCSnet.
+                engine.registerFreshSeed(mnemonic)
             }
             openWallet(mnemonic, freshSeed = !restoring)
             update { copy(isRuntimeReady = true) }
@@ -1306,6 +1324,7 @@ class WalletManager(
                 receiveAddress = receive,
                 canUseNewAddress = snapshot.canRevealReceiveAddress,
                 isScanningHistory = scanningHistory,
+                shrincs = snapshot.shrincs,
             ).withLoadedTransactions(transactions)
         }
         // A payment found coming in is told, and so is each one waited on

@@ -13,6 +13,9 @@
 //! without state signs on the stateless path, as SHRINCS requires of a key
 //! restored from a backup.
 
+#[cfg(target_os = "android")]
+mod android;
+
 use std::collections::BTreeSet;
 use std::ffi::{c_char, CStr, CString};
 use std::str::FromStr;

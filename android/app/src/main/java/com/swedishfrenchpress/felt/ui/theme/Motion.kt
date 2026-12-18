@@ -209,6 +209,28 @@ object FeltMotion {
      */
     const val EspressoGlowFrameIntervalMs = 50L
 
+    // Checked by SHRINCSnet (DESIGN.md, "SHRINCS key figure"), the iOS roles of the same names.
+
+    /**
+     * The SHRINCS key figure's path drawing from the signature's leaf up to
+     * its root, its nodes lighting as it reaches them, after the card has
+     * begun to open (iOS `shrincsKeyDraw`): [ShrincsKeyDrawMs] after
+     * [ShrincsKeyDrawDelayMs], on [ShrincsKeyDrawEasing]. Ease-in-out, since
+     * the path travels: the root lights as the draw arrives rather than at
+     * the end of a long tail.
+     */
+    const val ShrincsKeyDrawMs = 700
+    const val ShrincsKeyDrawDelayMs = 200
+
+    /** iOS `timingCurve(0.77, 0, 0.175, 1)`, a strong ease-in-out. */
+    val ShrincsKeyDrawEasing = CubicBezierEasing(0.77f, 0f, 0.175f, 1f)
+
+    /**
+     * How long a reading that landed while watched shows its lit step before
+     * the card settles and folds, as Espresso's (iOS `shrincsnetFoldHold`).
+     */
+    const val ShrincsnetFoldHoldMs = 1_600L
+
     // Blocks (DESIGN.md §6, animation 9). The iOS roles of the same names in
     // `DesignSystem/FeltMotion.swift`, so the strip moves on both platforms
     // to one clock. iOS `.smooth(duration:)` is a spring with no bounce; it is

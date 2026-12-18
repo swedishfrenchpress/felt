@@ -221,6 +221,13 @@ class FakeWalletEngine(
         }
     }
 
+    /** The words whose SHRINCS key was allowed to start a counter: only words made here. */
+    val freshSeedsRegistered = mutableListOf<String>()
+
+    override suspend fun registerFreshSeed(mnemonic: String) {
+        freshSeedsRegistered += mnemonic
+    }
+
     override suspend fun deleteStoredWallets() {
         check(!isOpen) { "The wallet must be closed first." }
         storedWalletsDeleted += 1
@@ -651,7 +658,7 @@ object FakeAddresses {
 
     private fun prefix(network: BitcoinNetwork): String = when (network) {
         BitcoinNetwork.Bitcoin -> "bc"
-        BitcoinNetwork.Signet -> "tb"
+        BitcoinNetwork.Signet, BitcoinNetwork.Shrincsnet -> "tb"
         BitcoinNetwork.Regtest -> "bcrt"
     }
 

@@ -67,6 +67,7 @@ import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.ui.blocks.CheckGrid
 import com.swedishfrenchpress.felt.ui.blocks.CheckGridSpec
 import com.swedishfrenchpress.felt.ui.blocks.SecretsGrid
+import com.swedishfrenchpress.felt.ui.components.LocalWalletNetwork
 import com.swedishfrenchpress.felt.ui.components.bitcoinAmountText
 import com.swedishfrenchpress.felt.ui.components.rememberPressScale
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
@@ -297,6 +298,9 @@ private fun FeeSpeedTile(
     val feeStyle = MaterialTheme.typography.bodyMedium.withMonoDigits()
     val ink = MaterialTheme.colorScheme.onSurface
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    // How long it usually waits, at the network's block time: "About 3
+    // minutes" for Fast on SHRINCSnet.
+    val detail = speed.detail(LocalWalletNetwork.current.blockIntervalMillis)
     val shell = modifier
         .testTag(UiTestTags.sendFeeSpeed(speed.name))
         .selectable(
@@ -310,7 +314,7 @@ private fun FeeSpeedTile(
         .clearAndSetSemantics {
             contentDescription = listOfNotNull(
                 speed.title,
-                speed.detail,
+                detail,
                 fee ?: "Not enough bitcoin for this fee".takeIf { unavailable },
             ).joinToString(". ")
             role = Role.RadioButton
@@ -347,7 +351,7 @@ private fun FeeSpeedTile(
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(speed.title, style = titleStyle, color = ink)
-                Text(speed.detail, style = detailStyle, color = quiet)
+                Text(detail, style = detailStyle, color = quiet)
             }
             feeText(Modifier.weight(1f, fill = false))
         }
@@ -367,7 +371,7 @@ private fun FeeSpeedTile(
             // Words, not an amount: where a third of the page is too narrow
             // for them they wrap whole, and are never cut.
             Text(
-                text = speed.detail,
+                text = detail,
                 style = detailStyle,
                 color = quiet,
                 textAlign = TextAlign.Center,
@@ -453,6 +457,8 @@ internal fun SendStatusBlock(
         if (landed && !firstLanded) haptics.perform(WalletHaptic.Success)
     }
 
+    // The network's usual block time: a SHRINCSnet payment is due sooner.
+    val blockInterval = LocalWalletNetwork.current.blockIntervalMillis
     val title = when (phase) {
         SendStatusPhase.Sending -> SendCopy.SendingTitle
         SendStatusPhase.Sent -> if (landed) SendCopy.ConfirmedTitle else SendCopy.SentTitle
@@ -463,7 +469,7 @@ internal fun SendStatusBlock(
         SendStatusPhase.Sending -> "" to false
         is SendStatusPhase.Failed -> phase.message to false
         SendStatusPhase.Unconfirmed -> SendCopy.UnconfirmedDetail to false
-        SendStatusPhase.Sent -> sentLine(sentAtMillis, expectedWaitMillis, blocks, landedHeight, now)
+        SendStatusPhase.Sent -> sentLine(sentAtMillis, expectedWaitMillis, blocks, landedHeight, now, blockInterval)
     }
     // What the line is about, so it fades through only when that changes, and
     // not as "in 6 min" counts down.
@@ -497,7 +503,7 @@ internal fun SendStatusBlock(
                     // Then still while it waits, the level climbing with its
                     // time; the check takes its colour when its block is found.
                     1 -> CheckGrid(
-                        level = sentLevel(sentAtMillis, expectedWaitMillis, now),
+                        level = sentLevel(sentAtMillis, expectedWaitMillis, now, blockInterval),
                         landed = landed,
                         marked = true,
                     )
@@ -569,9 +575,14 @@ private const val SentTickMillis = 15_000L
 internal const val SENT_FILL = 0.2
 
 /** How far the payment's wait has run, from the first fifth to full when due. */
-internal fun sentLevel(sentAtMillis: Long?, expectedWaitMillis: Long?, nowMillis: Long): Double {
+internal fun sentLevel(
+    sentAtMillis: Long?,
+    expectedWaitMillis: Long?,
+    nowMillis: Long,
+    blockIntervalMillis: Long = BlockConfirmation.ASSUMED_WAIT_MILLIS,
+): Double {
     sentAtMillis ?: return SENT_FILL
-    return SENT_FILL + (1 - SENT_FILL) * BlockConfirmation.fill(sentAtMillis, expectedWaitMillis, nowMillis)
+    return SENT_FILL + (1 - SENT_FILL) * BlockConfirmation.fill(sentAtMillis, expectedWaitMillis, nowMillis, blockIntervalMillis)
 }
 
 /**
@@ -584,11 +595,12 @@ internal fun sentLine(
     blocks: List<ChainBlock>,
     landedHeight: Long?,
     nowMillis: Long,
+    blockIntervalMillis: Long = BlockConfirmation.ASSUMED_WAIT_MILLIS,
 ): Pair<String, Boolean> {
     if (landedHeight != null) return "In block ${BlockConfirmation.height(landedHeight)}" to false
     val stage = "Waiting for a block"
     sentAtMillis ?: return stage to false
-    BlockConfirmation.minutesLate(sentAtMillis, expectedWaitMillis, nowMillis, blocks)?.let {
+    BlockConfirmation.minutesLate(sentAtMillis, expectedWaitMillis, nowMillis, blocks, blockIntervalMillis)?.let {
         return "$stage, ${BlockConfirmation.lateText(it)}" to true
     }
     val due = BlockConfirmation.dueText(sentAtMillis, expectedWaitMillis, nowMillis)

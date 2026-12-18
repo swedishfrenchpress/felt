@@ -32,18 +32,35 @@ val LocalWalletNetwork = compositionLocalOf { BitcoinNetwork.Bitcoin }
  */
 val SignetColor = Color(0xFFDCF729)
 
+/**
+ * SHRINCSnet's own colour, a cyan blue, so the two test networks are never
+ * mistaken for each other: the yellow-green is Signet's alone (DESIGN.md,
+ * The Signet Colour Exception).
+ */
+val ShrincsnetColor = Color(0xFF21B8F2)
+
+/** The mark's colour on a network. */
+fun signetMarkColor(network: BitcoinNetwork): Color =
+    if (network == BitcoinNetwork.Shrincsnet) ShrincsnetColor else SignetColor
+
 enum class SignetMarkSize { Title, Subtitle, LargeSubtitle }
 
 /**
- * The mark that says the wallet is on Signet, whose coins are worth nothing:
- * one rounded cell in Signet's colour and the word. It is the home screen's
- * title, and sits under the title of every other screen and sheet. In light
- * mode the word is the label's ink, since the yellow-green is too faint to
- * read on white.
+ * The mark that says the wallet is on a public signet, whose coins are worth
+ * nothing: one rounded cell in the network's colour and its name. SHRINCSnet
+ * is a signet too, so it wears the same cell in its own cyan blue, with its
+ * own name. It is the home screen's title, and sits under the title of every
+ * other screen and sheet. In light mode the word is the label's ink, since
+ * the colours are too faint to read on white.
  */
 @Composable
-fun SignetMark(size: SignetMarkSize = SignetMarkSize.Subtitle, modifier: Modifier = Modifier) {
+fun SignetMark(
+    size: SignetMarkSize = SignetMarkSize.Subtitle,
+    modifier: Modifier = Modifier,
+    network: BitcoinNetwork = LocalWalletNetwork.current.takeIf { it.isSignet } ?: BitcoinNetwork.Signet,
+) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val color = signetMarkColor(network)
     val cell = when (size) {
         SignetMarkSize.Title -> 9.dp
         SignetMarkSize.Subtitle -> 7.dp
@@ -55,19 +72,19 @@ fun SignetMark(size: SignetMarkSize = SignetMarkSize.Subtitle, modifier: Modifie
         SignetMarkSize.LargeSubtitle -> MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
     }
     Row(
-        modifier = modifier.clearAndSetSemantics { contentDescription = "Signet network, test coins" },
+        modifier = modifier.clearAndSetSemantics { contentDescription = "${network.displayName} network, test coins" },
         horizontalArrangement = Arrangement.spacedBy(if (size == SignetMarkSize.Subtitle) 5.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
                 .size(cell)
-                .background(SignetColor, RoundedCornerShape(cell * 0.28f)),
+                .background(color, RoundedCornerShape(cell * 0.28f)),
         )
         Text(
-            text = "Signet",
+            text = network.displayName,
             style = style,
-            color = if (dark) SignetColor else MaterialTheme.colorScheme.onSurface,
+            color = if (dark) color else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
     }
@@ -75,11 +92,11 @@ fun SignetMark(size: SignetMarkSize = SignetMarkSize.Subtitle, modifier: Modifie
 
 /**
  * A screen's centred bar title with the Signet mark under it while the wallet
- * is on Signet. On Bitcoin it is the title alone.
+ * is on a signet (Signet or SHRINCSnet). On Bitcoin it is the title alone.
  */
 @Composable
 fun TitleWithSignet(title: @Composable () -> Unit) {
-    if (LocalWalletNetwork.current == BitcoinNetwork.Signet) {
+    if (LocalWalletNetwork.current.isSignet) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             title()
             SignetMark()

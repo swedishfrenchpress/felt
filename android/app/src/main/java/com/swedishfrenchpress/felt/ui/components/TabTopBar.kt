@@ -23,7 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
-import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 
 /**
  * The shared large-title top bar (History).
@@ -55,7 +54,7 @@ fun TabTopBar(
     LargeFlexibleTopAppBar(
         title = { Text(title, fontWeight = FontWeight.Bold) },
         // On Signet the mark sits under the large title, shrinking with the bar as it collapses.
-        subtitle = if (LocalWalletNetwork.current == BitcoinNetwork.Signet) {
+        subtitle = if (LocalWalletNetwork.current.isSignet) {
             { SignetMark(if (collapsed) SignetMarkSize.Subtitle else SignetMarkSize.LargeSubtitle) }
         } else {
             null
@@ -82,7 +81,7 @@ fun TabTopBar(
 @Composable
 fun compactTopBarHeight(): Dp {
     val scale = LocalDensity.current.fontScale
-    return if (LocalWalletNetwork.current == BitcoinNetwork.Signet && scale > 1.1f) {
+    return if (LocalWalletNetwork.current.isSignet && scale > 1.1f) {
         max(TabTopBarHeight, (38f * scale).dp)
     } else {
         TabTopBarHeight

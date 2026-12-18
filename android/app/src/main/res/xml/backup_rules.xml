@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Nothing is backed up. The SHRINCS counters in no_backup/shrincs-state
+    (the root domain) above all must never be copied to another phone: a
+    copied counter could sign twice with the same one-time key.
+-->
 <full-backup-content>
     <exclude domain="root" path="." />
     <exclude domain="file" path="." />

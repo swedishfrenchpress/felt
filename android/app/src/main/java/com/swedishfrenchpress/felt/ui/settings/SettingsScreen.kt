@@ -393,14 +393,17 @@ internal fun SettingsList(
         }
 
         item("network-header") { SectionHeader("Network", contentPadding = SettingsHeaderPadding()) }
-        item("server") {
-            NavRow(
-                title = "Server",
-                leadingIcon = Icons.Outlined.Dns,
-                trailingValue = if (settings.usesDefaultServer) "Default" else "Custom",
-                onClick = onOpenServer,
-                modifier = Modifier.testTag(UiTestTags.SettingsServer),
-            )
+        // SHRINCSnet has one server, its own, so there is nothing to choose.
+        if (settings.network.allowsCustomServer) {
+            item("server") {
+                NavRow(
+                    title = "Server",
+                    leadingIcon = Icons.Outlined.Dns,
+                    trailingValue = if (settings.usesDefaultServer) "Default" else "Custom",
+                    onClick = onOpenServer,
+                    modifier = Modifier.testTag(UiTestTags.SettingsServer),
+                )
+            }
         }
         item("network") {
             NavRow(

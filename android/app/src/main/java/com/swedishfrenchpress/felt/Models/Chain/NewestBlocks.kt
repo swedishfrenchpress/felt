@@ -44,8 +44,8 @@ data class NewestBlocks(
         /** The next block and the three newest. */
         const val SLOTS = 4
 
-        /** About how many minutes apart blocks come. An average, never a promise. */
-        const val USUAL_GAP = 10.0
+        /** About how many minutes apart blocks come on [network]. An average, never a promise. */
+        fun usualGap(network: BitcoinNetwork): Double = network.blockIntervalMillis / 60_000.0
 
         /**
          * The next block's liquid stops here, as a waiting block's does when
@@ -91,25 +91,25 @@ data class NewestBlocks(
         }
 
         /**
-         * "in ~7 min" for the first ten minutes after the newest block, then
+         * "in ~7 min" for the network's usual gap after the newest block, then
          * "soon" until a block is found. Never "late": blocks keep no
          * timetable. On Regtest a block comes only when someone mines one: "next".
          */
         fun upcomingLabel(minutesSinceNewest: Double, network: BitcoinNetwork): String {
             if (network == BitcoinNetwork.Regtest) return "next"
-            val left = USUAL_GAP - max(0.0, minutesSinceNewest)
+            val left = usualGap(network) - max(0.0, minutesSinceNewest)
             return if (left >= 1) "in ~${left.roundToInt()} min" else "soon"
         }
 
         /** How full the next block is: rising over the usual gap to the ceiling, then still. Empty on Regtest. */
         fun upcomingFill(minutesSinceNewest: Double, network: BitcoinNetwork): Double {
             if (network == BitcoinNetwork.Regtest) return 0.0
-            return min(max(0.0, minutesSinceNewest) / USUAL_GAP, 1.0) * FILL_CEILING
+            return min(max(0.0, minutesSinceNewest) / usualGap(network), 1.0) * FILL_CEILING
         }
 
         private fun upcomingSpoken(minutesSinceNewest: Double, network: BitcoinNetwork): String {
             if (network == BitcoinNetwork.Regtest) return "when it is mined"
-            val left = USUAL_GAP - max(0.0, minutesSinceNewest)
+            val left = usualGap(network) - max(0.0, minutesSinceNewest)
             if (left < 1) return "soon"
             val whole = left.roundToInt()
             return "in about $whole ${if (whole == 1) "minute" else "minutes"}"

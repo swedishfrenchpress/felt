@@ -48,6 +48,7 @@ import org.bitcoindevkit.Wallet
 import org.bitcoindevkit.WalletEvent
 import org.bitcoindevkit.WordCount
 import com.swedishfrenchpress.felt.Core.AppLogger
+import com.swedishfrenchpress.felt.Core.BitcoinAddressValidator
 
 /**
  * [WalletEngine] on the Bitcoin Dev Kit. It owns the BDK `Wallet`, its SQLite
@@ -73,6 +74,14 @@ class BdkWalletEngine(
     /** Private app storage for the wallet files; left out of cloud backups. */
     private val directory: File,
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
+    /**
+     * Where the SHRINCS counters live, for the wallet on SHRINCSnet. In the
+     * app, the no-backup files: Android's backup and device transfer never
+     * copy them, since a copied counter could sign twice with a one-time key.
+     */
+    private val shrincsStateDirectory: File = File(directory.parentFile ?: directory, ShrincsKeys.STATE_DIRECTORY_NAME),
+    /** Hands a signed SHRINCSnet transaction to the network. */
+    private val shrincsnetBroadcaster: () -> ShrincsnetBroadcaster = { ShrincsnetBroadcaster.shared },
 ) : WalletEngine {
     /** The wallet's own thread. */
     private val lane = Executors.newSingleThreadExecutor { runnable ->
@@ -142,8 +151,15 @@ class BdkWalletEngine(
     /** A payment this wallet sent, and when. See [keepRecentlySent]. */
     private class SentPayment(val transaction: Transaction, val txid: String, val sentAtSeconds: Long)
 
+    /**
+     * On SHRINCSnet, the SHRINCS core in BDK's place (iOS `ShrincsBackend`),
+     * with the server it asks. Never open at the same time as [session].
+     */
+    private class ShrincsSession(val backend: ShrincsBackend, var serverUrl: String)
+
     // Only ever touched on the lane.
     private var session: Session? = null
+    private var shrincs: ShrincsSession? = null
     private val preparedPsbts = mutableMapOf<Long, Psbt>()
     private var lastPreparedId = 0L
     private val recentlySent = mutableListOf<SentPayment>()
@@ -285,6 +301,7 @@ class BdkWalletEngine(
         serverUrl: String,
     ): WalletOpenResult = onLane {
         closeSession()
+        if (network == BitcoinNetwork.Shrincsnet) return@onLane openShrincs(mnemonic, serverUrl)
         val bdkNetwork = network.bdk
         val kind = if (network == BitcoinNetwork.Bitcoin) NetworkKind.MAIN else NetworkKind.TEST
         // One BIP39 seed, no passphrase, native SegWit: m/84'/coin'/0'/0/* to
@@ -314,13 +331,80 @@ class BdkWalletEngine(
 
     override suspend fun deleteStoredWallets() = onLane {
         closeSession()
-        BitcoinNetwork.entries.forEach { deleteDatabase(databaseFile(it)) }
+        BitcoinNetwork.entries.forEach {
+            deleteDatabase(databaseFile(it))
+            ShrincsBackend.cacheFile(databaseFile(it)).delete()
+        }
+        // Nothing named after the wallet's key stays on the phone.
+        ShrincsKeys.forgetCounters(shrincsStateDirectory)
+    }
+
+    /**
+     * Starts the counter of new words' SHRINCS key. Asks no server, but works
+     * in Rust for a moment, so off the wallet's thread. A failure only means
+     * the key signs the long stateless way, which is always safe.
+     */
+    override suspend fun registerFreshSeed(mnemonic: String) {
+        try {
+            withContext(lane) {
+                askServer {
+                    shrincsStateDirectory.mkdirs()
+                    ShrincsKeys.account(mnemonic, shrincsStateDirectory).register()
+                }
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            AppLogger.wallet.error("[shrincs] could not start the SHRINCS counter", error)
+        }
+    }
+
+    /**
+     * SHRINCSnet's wallet: the SHRINCS core's single P2MR address, with the
+     * last answer kept beside where BDK's store would be.
+     */
+    private fun openShrincs(mnemonic: String, serverUrl: String): WalletOpenResult {
+        shrincsStateDirectory.mkdirs()
+        val account = ShrincsKeys.account(mnemonic, shrincsStateDirectory)
+        val described = account.describe()
+        directory.mkdirs()
+        val backend = ShrincsBackend(
+            account = account,
+            address = described.address,
+            signing = described.signing,
+            cacheFile = ShrincsBackend.cacheFile(databaseFile(BitcoinNetwork.Shrincsnet)),
+        )
+        shrincs = ShrincsSession(backend, normalized(serverUrl))
+        return WalletOpenResult(replacedStoredWallet = false, createdStore = !backend.hasCache)
+    }
+
+    /**
+     * One look at the chain for the SHRINCS wallet, as a round with BDK's
+     * server goes: asked off the wallet's thread, given up on past [baseMs]
+     * so a server that stalls cannot hold the wallet's turn, and not asked
+     * again while a round given up on still runs against it.
+     */
+    private suspend fun shrincsRound(baseMs: Long, announceReceipts: Boolean): WalletSyncResult = inTurn { turn ->
+        val current = shrincs ?: throw WalletClosedException()
+        val server = current.serverUrl
+        if (leftRunning.contains(server)) throw SocketTimeoutException("A round with this server is still running")
+        val account = current.backend.account
+        val deadline = RoundDeadline(baseMs, ScriptCount()) { running -> leftRunning.note(server, running) }
+        val answer = askServer(deadline) { account.sync(server) }
+        requireStillOpen(turn)
+        if (shrincs !== current) throw WalletClosedException()
+        val receipts = current.backend.apply(answer, nowSeconds() * 1000)
+        WalletSyncResult(current.backend.snapshot(), if (announceReceipts) receipts else emptyList())
     }
 
     override suspend fun setServer(serverUrl: String) {
         try {
             // In turn, so the server is never changed under a conversation.
             inTurn {
+                shrincs?.let { current ->
+                    current.serverUrl = normalized(serverUrl)
+                    return@inTurn
+                }
                 val current = requireSession()
                 current.client.destroy()
                 current.client = client(serverUrl)
@@ -333,6 +417,9 @@ class BdkWalletEngine(
 
     override suspend fun canReachServer(serverUrl: String): Boolean = try {
         inTurn { turn ->
+            // SHRINCSnet has one server, its own: a Signet server shares its
+            // first block, so felt could not tell a wrong one by its answers.
+            if (shrincs != null) return@inTurn false
             val active = session ?: return@inTurn false
             val validated = ServerUrlPolicy.validate(serverUrl, active.network) as? ServerUrlValidation.Allowed
                 ?: return@inTurn false
@@ -356,23 +443,29 @@ class BdkWalletEngine(
         false
     }
 
-    override suspend fun snapshot(): WalletSnapshot = onLane { requireSession().snapshot() }
+    override suspend fun snapshot(): WalletSnapshot = onLane {
+        shrincs?.let { return@onLane it.backend.snapshot() }
+        requireSession().snapshot()
+    }
 
-    override suspend fun fullScan(): WalletSyncResult = serverRound(
+    override suspend fun fullScan(): WalletSyncResult =
+        if (onLane { shrincs != null }) shrincsRound(scanDeadlineMs, announceReceipts = false) else serverRound(
         announceReceipts = false,
         baseMs = scanDeadlineMs,
         asking = { wallet, asked -> wallet.startFullScan().inspectSpksForAllKeychains(asked).build() },
         fetch = { client, request: FullScanRequest -> client.fullScan(request, STOP_GAP, PARALLEL_REQUESTS) },
     )
 
-    override suspend fun sync(): WalletSyncResult = serverRound(
+    override suspend fun sync(): WalletSyncResult =
+        if (onLane { shrincs != null }) shrincsRound(syncDeadlineMs, announceReceipts = true) else serverRound(
         announceReceipts = true,
         baseMs = syncDeadlineMs,
         asking = { wallet, asked -> wallet.startSyncWithRevealedSpks().inspectSpks(asked).build() },
         fetch = { client, request: SyncRequest -> client.sync(request, PARALLEL_REQUESTS) },
     )
 
-    override suspend fun syncReceiveAddress(index: Int): WalletSyncResult = serverRound(
+    override suspend fun syncReceiveAddress(index: Int): WalletSyncResult =
+        if (onLane { shrincs != null }) shrincsRound(addressDeadlineMs, announceReceipts = true) else serverRound(
         announceReceipts = true,
         baseMs = addressDeadlineMs,
         asking = { wallet, asked ->
@@ -409,6 +502,8 @@ class BdkWalletEngine(
     }
 
     override suspend fun revealNextReceiveAddress(): ReceiveAddress? = onLane {
+        // SHRINCSnet's wallet has one address, as SHRINCSnet's own wallet does.
+        if (shrincs != null) return@onLane null
         val current = requireSession()
         if (!current.canRevealReceiveAddress()) return@onLane null
         val revealed = current.wallet.revealNextAddress(KeychainKind.EXTERNAL)
@@ -417,6 +512,7 @@ class BdkWalletEngine(
     }
 
     override suspend fun reserveReceiveAddress(): ReceiveAddress = onLane {
+        shrincs?.let { return@onLane it.backend.snapshot().receiveAddress }
         val current = requireSession()
         val reserved = if (current.canRevealReceiveAddress()) {
             current.wallet.revealNextAddress(KeychainKind.EXTERNAL)
@@ -429,6 +525,7 @@ class BdkWalletEngine(
     }
 
     override suspend fun markReceiveAddressUsed(address: String) = onLane {
+        if (shrincs != null) return@onLane
         val current = requireSession()
         val script = runCatching { Address(address, current.bdkNetwork).scriptPubkey() }.getOrNull()
             ?: return@onLane
@@ -439,10 +536,9 @@ class BdkWalletEngine(
     }
 
     override suspend fun recentBlocks(): List<ChainBlock> = withContext(lane) {
-        val current = requireSession()
         val turn = generation
-        val serverUrl = current.serverUrl
-        val network = current.network
+        val serverUrl = currentServerUrl()
+        val network = currentNetwork()
         val blocks = askServer {
             try {
                 ChainBlock.decodeEsploraBlocks(fetchText("$serverUrl/blocks"))
@@ -459,8 +555,7 @@ class BdkWalletEngine(
     }
 
     override suspend fun mempoolHistogram(): MempoolHistogram = inTurn { turn ->
-        val current = requireSession()
-        val serverUrl = current.serverUrl
+        val serverUrl = currentServerUrl()
         val histogram = askServer {
             MempoolHistogram.decodeEsplora(fetchText("$serverUrl/mempool"))
         }
@@ -469,11 +564,10 @@ class BdkWalletEngine(
     }
 
     override suspend fun feeRates(serverUrl: String?): FeeRates? = withContext(lane) {
-        val current = requireSession()
         val turn = generation
-        val targetUrl = serverUrl?.let(::normalized) ?: current.serverUrl
-        val client = if (serverUrl == null) current.client else null
-        val network = current.network
+        val targetUrl = serverUrl?.let(::normalized) ?: currentServerUrl()
+        val client = if (serverUrl == null) session?.client else null
+        val network = currentNetwork()
         val estimates = try {
             askServer { fetchFeeEstimates(targetUrl, network, client) }
         } catch (cancellation: CancellationException) {
@@ -492,10 +586,11 @@ class BdkWalletEngine(
     override suspend fun prepareSend(
         draft: SendDraft,
         rates: FeeRates,
-    ): Map<FeeSpeed, SendPreparation> = inTurn {
+    ): Map<FeeSpeed, SendPreparation> = inTurn { turn ->
         // In turn with the server calls: a payment on its way to the server
         // is not in the wallet yet, and a new one must not be built from the
         // same coins meanwhile.
+        shrincs?.let { return@inTurn prepareShrincs(it, draft, rates, turn) }
         val current = requireSession()
         discardPrepared()
         val script = try {
@@ -563,6 +658,7 @@ class BdkWalletEngine(
         fallbackServerUrl: String?,
     ): SendOutcome = withContext(NonCancellable) {
         inTurn { turn ->
+            shrincs?.let { return@inTurn sendShrincs(it, prepared, turn) }
             val current = requireSession()
             // Taken out before anything else, so a second call for the same
             // review can never sign or broadcast again.
@@ -607,9 +703,144 @@ class BdkWalletEngine(
         }
     }
 
+    // region SHRINCSnet
+
+    /**
+     * SHRINCSnet: one unsigned payment per speed, from one look at the
+     * chain. Signing waits for the one sent, so a review spends no counter.
+     * Call in turn, on the wallet's thread.
+     */
+    private suspend fun prepareShrincs(
+        current: ShrincsSession,
+        draft: SendDraft,
+        rates: FeeRates,
+        turn: Long,
+    ): Map<FeeSpeed, SendPreparation> {
+        discardPrepared()
+        val speeds = FeeSpeed.entries
+        val family = BitcoinAddressValidator.family(draft.address)
+            ?: return speeds.associateWith { SendPreparation.Failed(SendProblem.InvalidAddress) }
+        if (!family.matches(BitcoinNetwork.Shrincsnet)) {
+            return speeds.associateWith { SendPreparation.Failed(SendProblem.WrongNetwork) }
+        }
+        val canonical = BitcoinAddressValidator.normalized(draft.address)
+        val sats = (draft.amount as? SendAmount.Exact)?.sats
+        val satPerVb = speeds.map { rates.satPerKwu(it).toDouble() / 250.0 }
+        // Coins a payment sent moments ago already spends are left alone,
+        // even if the server does not list that payment yet.
+        val avoid = current.backend.coinsToAvoid(nowSeconds() * 1000)
+        val server = current.serverUrl
+        val account = current.backend.account
+        val plans = try {
+            if (leftRunning.contains(server)) throw SocketTimeoutException("A round with this server is still running")
+            val deadline = RoundDeadline(syncDeadlineMs, ScriptCount()) { running -> leftRunning.note(server, running) }
+            askServer(deadline) { account.plan(canonical, sats, satPerVb, server, avoid) }
+        } catch (closed: WalletClosedException) {
+            throw closed
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            AppLogger.wallet.error("[shrincs] a payment could not be planned", error)
+            return speeds.associateWith { SendPreparation.Failed(SendProblem.ServerUnreachable) }
+        }
+        // The wallet was closed or replaced while the server was asked.
+        requireStillOpen(turn)
+        if (shrincs !== current) throw WalletClosedException()
+        return speeds.withIndex().associate { (index, speed) ->
+            val plan = plans.getOrNull(index)
+            val psbt = plan?.psbt
+            val fee = plan?.fee
+            val paid = plan?.amount
+            speed to when {
+                plan != null && psbt != null && plan.txid != null && fee != null && paid != null -> {
+                    val send = PreparedSend(id = ++lastPreparedId, address = canonical, amountSats = paid, feeSats = fee)
+                    current.backend.prepared[send.id] = ShrincsBackend.Prepared(psbt, send, plan.outputs)
+                    SendPreparation.Ready(send)
+                }
+                plan?.error == "insufficient_funds" -> SendPreparation.Failed(SendProblem.InsufficientFunds)
+                plan?.error == "dust" -> SendPreparation.Failed(
+                    if (draft.amount == SendAmount.Max) SendProblem.InsufficientFunds else SendProblem.Dust,
+                )
+                else -> SendPreparation.Failed(SendProblem.Other)
+            }
+        }
+    }
+
+    /**
+     * SHRINCSnet: signs the chosen payment through the SHRINCS leaf and
+     * hands it to the network, once. Call in turn, on the wallet's thread.
+     */
+    private suspend fun sendShrincs(current: ShrincsSession, prepared: PreparedSend, turn: Long): SendOutcome {
+        // Taken out before anything else, so a second call for the same
+        // review can never sign or broadcast again.
+        val entry = current.backend.prepared.remove(prepared.id) ?: return SendOutcome.Failed(SendFailure.Expired)
+        discardPrepared()
+        val account = current.backend.account
+        val signed = try {
+            askServer { account.sign(entry.psbt) }
+        } catch (closed: WalletClosedException) {
+            throw closed
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            AppLogger.wallet.error("[shrincs] signing a payment failed", error)
+            return SendOutcome.Failed(SendFailure.Signing)
+        }
+        // The wallet was deleted or replaced while its payment was signed:
+        // nothing is handed to the network for a wallet that is gone.
+        requireStillOpen(turn)
+        if (shrincs !== current) throw WalletClosedException()
+        var answer = shrincsnetBroadcaster().send(signed.raw)
+        requireStillOpen(turn)
+        if (shrincs !== current) throw WalletClosedException()
+        if (answer == ShrincsnetBroadcaster.Answer.Unknown) {
+            val server = current.serverUrl
+            if (askServer { serverHasTransaction(server, signed.txid) }) {
+                answer = ShrincsnetBroadcaster.Answer.Accepted(signed.txid)
+            }
+            requireStillOpen(turn)
+            if (shrincs !== current) throw WalletClosedException()
+        }
+        return when (answer) {
+            is ShrincsnetBroadcaster.Answer.Rejected -> {
+                AppLogger.wallet.error("[shrincs] SHRINCSnet refused a payment: ${answer.message.take(200)}")
+                // The signature was made, so its counter is spent.
+                current.backend.noteSigning(signed.signing)
+                SendOutcome.Failed(SendFailure.Rejected)
+            }
+            is ShrincsnetBroadcaster.Answer.Accepted -> {
+                current.backend.admit(signed, entry.send, entry.outputs, nowSeconds() * 1000)
+                SendOutcome.Sent(signed.txid)
+            }
+            // It may have arrived: kept as pending, never sent twice.
+            ShrincsnetBroadcaster.Answer.Unknown -> {
+                current.backend.admit(signed, entry.send, entry.outputs, nowSeconds() * 1000)
+                SendOutcome.Unconfirmed(signed.txid)
+            }
+        }
+    }
+
+    /**
+     * Whether the server has a transaction, asked a few times over a few
+     * seconds: for a payment whose hand-over ended without a clear answer.
+     * The transaction itself is asked for, which a server answers only when
+     * it has it. Blocks; runs off the wallet's thread.
+     */
+    private fun serverHasTransaction(server: String, txid: String): Boolean {
+        repeat(BROADCAST_CHECKS) { attempt ->
+            if (attempt > 0) Thread.sleep(BROADCAST_CHECK_DELAY_MS)
+            if (runCatching { fetchResponse("$server/tx/$txid").status == 200 }.getOrDefault(false)) return true
+        }
+        return false
+    }
+
+    // endregion
+
     // region Vault
 
     override suspend fun coinPaying(script: ByteArray): ScriptCoin? = onLane {
+        // SHRINCSnet has no vault.
+        if (shrincs != null) return@onLane null
         val known = requireSession().wallet.transactions()
         val candidates = ArrayList<ScriptCoin>()
         for (entry in known) {
@@ -662,6 +893,7 @@ class BdkWalletEngine(
     }
 
     override suspend fun p2wshCoins(): Map<String, ScriptCoin> = onLane {
+        if (shrincs != null) return@onLane emptyMap()
         val known = requireSession().wallet.transactions()
         val candidates = ArrayList<Pair<String, ScriptCoin>>()
         for (entry in known) {
@@ -717,6 +949,7 @@ class BdkWalletEngine(
     }
 
     override suspend fun virtualSize(txid: String): Long? = onLane {
+        shrincs?.let { return@onLane it.backend.virtualSize(txid) }
         requireSession().wallet.transactions()
             .firstOrNull { it.transaction.computeTxid().toString() == txid }
             ?.transaction?.vsize()?.toLong()
@@ -732,6 +965,8 @@ class BdkWalletEngine(
         fallbackServerUrl: String?,
     ): RawBroadcastOutcome = withContext(NonCancellable) {
         inTurn { turn ->
+            // SHRINCSnet has no vault, and its server takes no broadcasts.
+            if (shrincs != null) return@inTurn RawBroadcastOutcome.Rejected
             val current = requireSession()
             if (expectedNetwork != null && current.network != expectedNetwork) {
                 throw WalletClosedException()
@@ -1112,12 +1347,19 @@ class BdkWalletEngine(
             current.persister.destroy()
         }
         session = null
+        shrincs = null
     }
 
     private fun discardPrepared() {
         preparedPsbts.values.forEach { it.destroy() }
         preparedPsbts.clear()
+        shrincs?.backend?.prepared?.clear()
     }
+
+    /** The server the open wallet asks, on any network. */
+    private fun currentServerUrl(): String = shrincs?.serverUrl ?: requireSession().serverUrl
+
+    private fun currentNetwork(): BitcoinNetwork = if (shrincs != null) BitcoinNetwork.Shrincsnet else requireSession().network
 
     private fun databaseFile(network: BitcoinNetwork): File = File(directory, "wallet-${network.id}.sqlite3")
 
@@ -1128,7 +1370,9 @@ class BdkWalletEngine(
     private val BitcoinNetwork.bdk: Network
         get() = when (this) {
             BitcoinNetwork.Bitcoin -> Network.BITCOIN
-            BitcoinNetwork.Signet -> Network.SIGNET
+            // SHRINCSnet spells its addresses as Signet does. Its wallet is
+            // the SHRINCS core's, never BDK's, so this only names its chain.
+            BitcoinNetwork.Signet, BitcoinNetwork.Shrincsnet -> Network.SIGNET
             BitcoinNetwork.Regtest -> Network.REGTEST
         }
 

@@ -2,6 +2,7 @@ package com.swedishfrenchpress.felt.Core
 
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Bitcoin.ReceiveAddress
+import com.swedishfrenchpress.felt.Core.Bitcoin.ShrincsWalletDetails
 import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 
@@ -67,6 +68,11 @@ data class WalletState(
     val recentBlocks: List<ChainBlock> = emptyList(),
     /** Whether this wallet has accepted the mainnet experimental-vault disclaimer. */
     val vaultDisclaimerAccepted: Boolean = false,
+    /**
+     * On SHRINCSnet: the SHRINCS address, its signing counter, and what
+     * SHRINCS put into each transaction, for receipts' details.
+     */
+    val shrincs: ShrincsWalletDetails? = null,
 ) {
     /** Something is waiting for its first block, so the wallet syncs more often. */
     val hasUnconfirmed: Boolean

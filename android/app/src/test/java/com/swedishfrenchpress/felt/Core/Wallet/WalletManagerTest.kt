@@ -927,6 +927,43 @@ class WalletManagerTest {
         assertNull(wallet.feeRates())
     }
 
+    /** SHRINCSnet has one server, its own: no other is checked or saved for it. */
+    @Test
+    fun shrincsnetTakesNoOtherServer() = runBlocking {
+        val wallet = createdWallet()
+        wallet.setNetwork(BitcoinNetwork.Shrincsnet)
+        assertEquals("https://mempool.shrincsnet.com/api", engine.serverUrl)
+        engine.serverReachable = true
+        assertEquals(WalletManager.ServerUpdateResult.Unreachable, wallet.updateServer("https://blockstream.info/signet/api"))
+        assertTrue(settings.state.value.usesDefaultServer)
+        assertEquals("https://mempool.shrincsnet.com/api", engine.serverUrl)
+    }
+
+    /**
+     * Words made here have signed nowhere, so their SHRINCS key may keep a
+     * counter. Words restored or entered from elsewhere never start one:
+     * they may have signed on another phone.
+     */
+    @Test
+    fun onlyWordsMadeHereStartASigningCounter() = runBlocking {
+        createdWallet()
+        assertEquals(listOf(FakeWalletEngine.TEST_MNEMONIC), engine.freshSeedsRegistered)
+
+        val restored = manager()
+        restored.initializeRestoredWallet("legal winner thank year wave sausage worth useful legal winner thank yellow")
+        assertEquals(listOf(FakeWalletEngine.TEST_MNEMONIC), engine.freshSeedsRegistered)
+    }
+
+    /** Deleting a wallet on SHRINCSnet leaves the wallet on Bitcoin, as on Signet. */
+    @Test
+    fun deletingAWalletOnShrincsnetReturnsToBitcoin() = runBlocking {
+        val wallet = createdWallet()
+        wallet.setNetwork(BitcoinNetwork.Shrincsnet)
+        wallet.deleteWallet()
+        assertEquals(BitcoinNetwork.Bitcoin, settings.state.value.network)
+        assertEquals(BitcoinNetwork.Bitcoin, wallet.state.value.network)
+    }
+
     @Test
     fun aCustomServerIsCheckedBeforeItIsSaved() = runBlocking {
         val wallet = createdWallet()

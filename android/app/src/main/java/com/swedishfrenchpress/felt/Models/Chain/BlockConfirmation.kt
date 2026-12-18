@@ -158,7 +158,10 @@ data class BlockConfirmation(
          */
         const val UNKNOWN_FILL_CEILING = 0.85
 
-        /** When a payment of unknown timing is treated as due, only for its fill. */
+        /**
+         * When a payment of unknown timing is treated as due, only for its
+         * fill: one block, ten minutes where the network's own time is not given.
+         */
         const val ASSUMED_WAIT_MILLIS = 10 * 60_000L
 
         /** A minute's grace before a payment counts as late. */
@@ -173,9 +176,20 @@ data class BlockConfirmation(
          */
         const val SETTLED_AFTER_MILLIS = 40 * 60_000L
 
-        /** Works the card out for [story], beside [blocks] (newest first), at [nowMillis]. */
-        fun of(story: Story, blocks: List<ChainBlock>, nowMillis: Long, dates: DateDisplay = DateDisplay()): BlockConfirmation =
-            Builder(blocks, nowMillis, dates).build(story)
+        /**
+         * Works the card out for [story], beside [blocks] (newest first), at
+         * [nowMillis]. [blockIntervalMillis] is the network's usual block
+         * time; ten minutes unless the network says otherwise. With no blocks
+         * known, a payment confirmed four of them ago is taken to have left
+         * the strip.
+         */
+        fun of(
+            story: Story,
+            blocks: List<ChainBlock>,
+            nowMillis: Long,
+            dates: DateDisplay = DateDisplay(),
+            blockIntervalMillis: Long = MempoolHistogram.BLOCK_INTERVAL_MILLIS,
+        ): BlockConfirmation = Builder(blocks, nowMillis, dates, blockIntervalMillis).build(story)
 
         // region Words
 
@@ -249,29 +263,36 @@ data class BlockConfirmation(
          * average, so the clock alone never calls a payment late while no block
          * has come to leave it out: until one does, it is "due now".
          *
-         * The blocks due are its wait in blocks of ten minutes. When every known
-         * block came after it was sent, more may have come than the list holds,
-         * so the clock decides; with no blocks known at all, likewise.
+         * The blocks due are its wait in blocks of [blockIntervalMillis]. When
+         * every known block came after it was sent, more may have come than
+         * the list holds, so the clock decides; with no blocks known at all,
+         * likewise.
          */
         fun minutesLate(
             sentAtMillis: Long,
             expectedMillis: Long?,
             nowMillis: Long,
             blocks: List<ChainBlock> = emptyList(),
+            blockIntervalMillis: Long = MempoolHistogram.BLOCK_INTERVAL_MILLIS,
         ): Int? {
             expectedMillis ?: return null
             val over = nowMillis - sentAtMillis - expectedMillis
             if (over < LATE_GRACE_MILLIS) return null
             val since = blocks.count { it.timeMillis > sentAtMillis }
-            val due = max(1, (expectedMillis.toDouble() / MempoolHistogram.BLOCK_INTERVAL_MILLIS).roundToInt())
+            val due = max(1, (expectedMillis.toDouble() / blockIntervalMillis).roundToInt())
             if (since < due && since < blocks.size) return null
             return (over / 60_000L).toInt()
         }
 
-        fun fill(sentAtMillis: Long, expectedMillis: Long?, nowMillis: Long): Double {
+        fun fill(
+            sentAtMillis: Long,
+            expectedMillis: Long?,
+            nowMillis: Long,
+            blockIntervalMillis: Long = ASSUMED_WAIT_MILLIS,
+        ): Double {
             val elapsed = max(0L, nowMillis - sentAtMillis).toDouble()
             if (expectedMillis == null || expectedMillis <= 0L) {
-                return min(UNKNOWN_FILL_CEILING, elapsed / ASSUMED_WAIT_MILLIS * UNKNOWN_FILL_CEILING)
+                return min(UNKNOWN_FILL_CEILING, elapsed / blockIntervalMillis * UNKNOWN_FILL_CEILING)
             }
             return min(1.0, elapsed / expectedMillis)
         }
@@ -298,7 +319,7 @@ data class BlockConfirmation(
         // endregion
     }
 
-    private class Builder(val blocks: List<ChainBlock>, val now: Long, val dates: DateDisplay) {
+    private class Builder(val blocks: List<ChainBlock>, val now: Long, val dates: DateDisplay, val blockInterval: Long) {
         val newest = blocks.firstOrNull()
         val next = newest?.let { it.height + 1 }
 
@@ -310,20 +331,20 @@ data class BlockConfirmation(
 
         fun hasLeft(height: Long, at: Long?): Boolean {
             depth(height)?.let { return it >= STRIP_DEPTH }
-            return at?.let { now - it >= SETTLED_AFTER_MILLIS } ?: false
+            return at?.let { now - it >= STRIP_DEPTH * blockInterval } ?: false
         }
 
         /** The time under a waiting block: when it is due, or how late it is. */
         fun due(sentAt: Long?, expected: Long?): String {
             if (sentAt == null || expected == null) return ""
-            minutesLate(sentAt, expected, now, blocks)?.let { late ->
+            minutesLate(sentAt, expected, now, blocks, blockInterval)?.let { late ->
                 return lateText(late)
             }
             return dueText(sentAt, expected, now)
         }
 
         fun isLate(sentAt: Long?, expected: Long?): Boolean =
-            sentAt != null && minutesLate(sentAt, expected, now, blocks) != null
+            sentAt != null && minutesLate(sentAt, expected, now, blocks, blockInterval) != null
 
         /** "14:01", the clock time a waiting payment is due, when anyone knows. */
         fun dueBy(sentAt: Long?, expected: Long?): String? {
@@ -497,7 +518,7 @@ data class BlockConfirmation(
             val items = mutableListOf<Item>()
             lead?.let { lead ->
                 val kind = if (lead.kind is Kind.Waiting) {
-                    Kind.Waiting(lead.sentAt?.let { fill(it, lead.expected, now) } ?: 0.0)
+                    Kind.Waiting(lead.sentAt?.let { fill(it, lead.expected, now, blockInterval) } ?: 0.0)
                 } else {
                     lead.kind
                 }

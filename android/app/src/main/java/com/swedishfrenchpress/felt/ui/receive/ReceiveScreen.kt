@@ -68,6 +68,7 @@ import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.Bitcoin.AddressGrouping
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.Bitcoin.ShrincsnetFaucetClient
 import com.swedishfrenchpress.felt.Core.Bitcoin.SignetFaucetClient
 import com.swedishfrenchpress.felt.Core.Bitcoin.SignetFaucetError
 import com.swedishfrenchpress.felt.Core.Bitcoin.SignetFaucetException
@@ -105,6 +106,13 @@ internal const val COPIED_ADDRESS_MESSAGE = "Copied Bitcoin address"
 
 /** How long Copy reads "Copied" after a tap. */
 private const val COPIED_LABEL_MS = 1_500L
+
+/**
+ * How long before the tab opened a payment on SHRINCSnet's reused address
+ * may have been first seen and still be new: a sync's clock and the phone's
+ * can be a little apart.
+ */
+private const val REUSED_ADDRESS_SLACK_MS = 30_000L
 
 /** As long as a native SegWit address, which is what the wallet hands out. */
 private val ADDRESS_PLACEHOLDER = "0".repeat(42)
@@ -169,7 +177,19 @@ fun ReceiveScreen(
     }
 
     val address = shown
-    val payment = address?.let { receivedPayment(walletState.transactions, it.address) }
+    // Every other wallet hands out a fresh address once one is paid, so a
+    // payment to the shown address is always new. SHRINCSnet's wallet keeps
+    // one address, so there only a payment that arrives while Receive is
+    // open takes the screen; earlier ones are in History.
+    val openedAtMillis = remember { System.currentTimeMillis() }
+    val newPayments: (List<WalletTransaction>) -> List<WalletTransaction> = { transactions ->
+        if (walletState.network == BitcoinNetwork.Shrincsnet) {
+            transactions.filter { it.dateEpochMillis >= openedAtMillis - REUSED_ADDRESS_SLACK_MS }
+        } else {
+            transactions
+        }
+    }
+    val payment = address?.let { receivedPayment(newPayments(walletState.transactions), it.address) }
     val takeover = payment != null
 
     // While the tab is on screen, ask about the shown address every ten
@@ -205,7 +225,8 @@ fun ReceiveScreen(
         }
     }
     val incoming = address?.let { shownAddress ->
-        walletState.transactions.firstOrNull { it.type == TransactionType.Incoming && it.address == shownAddress.address }
+        newPayments(walletState.transactions)
+            .firstOrNull { it.type == TransactionType.Incoming && it.address == shownAddress.address }
     }
     var feltPayment by remember(address?.address) { mutableStateOf(incoming?.id) }
     var feltConfirmed by remember(address?.address) { mutableStateOf(incoming?.status == TransactionStatus.Completed) }
@@ -254,25 +275,32 @@ fun ReceiveScreen(
 
     val requestSignetBitcoin: () -> Unit = request@{
         val target = address ?: return@request
-        if (walletState.network != BitcoinNetwork.Signet || requestingFaucet) return@request
+        val network = walletState.network
+        if (!network.isSignet || requestingFaucet) return@request
         haptics.perform(WalletHaptic.Selection)
         faucetError = null
         requestingFaucet = true
         faucetJob?.cancel()
         faucetJob = scope.launch {
             try {
-                SignetFaucetClient.shared.claim(target.address)
+                // SHRINCSnet has a faucet of its own, which asks for a small
+                // proof of work first.
+                if (network == BitcoinNetwork.Shrincsnet) {
+                    ShrincsnetFaucetClient.shared.claim(target.address)
+                } else {
+                    SignetFaucetClient.shared.claim(target.address)
+                }
                 haptics.perform(WalletHaptic.LightImpact)
                 // Poll immediately and a few short beats later so the Receive
                 // takeover appears as soon as Esplora indexes the broadcast.
                 val delays = longArrayOf(0L, 1_500L, 3_000L, 5_000L)
                 for (waitMs in delays) {
                     if (waitMs > 0L) delay(waitMs)
-                    if (receivedPayment(walletManager.state.value.transactions, target.address) != null) {
+                    if (receivedPayment(newPayments(walletManager.state.value.transactions), target.address) != null) {
                         return@launch
                     }
                     walletManager.pollReceiveAddress(target.index)
-                    if (receivedPayment(walletManager.state.value.transactions, target.address) != null) {
+                    if (receivedPayment(newPayments(walletManager.state.value.transactions), target.address) != null) {
                         return@launch
                     }
                 }
@@ -284,8 +312,12 @@ fun ReceiveScreen(
                     SignetFaucetError.Unreachable,
                     SignetFaucetError.Empty,
                     SignetFaucetError.Busy,
-                    -> faucetFallbackReason = ex.error
+                    // The other faucets the sheet offers are Signet's;
+                    // SHRINCSnet has only its own, so its failures are said
+                    // in place.
+                    -> if (network == BitcoinNetwork.Signet) faucetFallbackReason = ex.error else faucetError = ex.error.message
                     is SignetFaucetError.RateLimited,
+                    is SignetFaucetError.Refused,
                     SignetFaucetError.InvalidAddress,
                     -> faucetError = ex.error.message
                 }
@@ -294,7 +326,11 @@ fun ReceiveScreen(
             } catch (_: Throwable) {
                 haptics.perform(WalletHaptic.Error)
                 requestingFaucet = false
-                faucetFallbackReason = SignetFaucetError.Unreachable
+                if (network == BitcoinNetwork.Signet) {
+                    faucetFallbackReason = SignetFaucetError.Unreachable
+                } else {
+                    faucetError = SignetFaucetError.Unreachable.message
+                }
             }
         }
     }
@@ -387,8 +423,13 @@ fun ReceiveScreen(
                             ToolbarIcon(
                                 Icons.Filled.Refresh,
                                 contentDescription = "Use new address",
-                                // Full ink, as the iPhone's bar buttons are.
-                                tint = MaterialTheme.colorScheme.onSurface,
+                                // Full ink, as the iPhone's bar buttons are,
+                                // and faint while it is off, as theirs are:
+                                // on SHRINCSnet, whose wallet has one
+                                // address, it always is.
+                                tint = MaterialTheme.colorScheme.onSurface.copy(
+                                    alpha = if (address != null && walletState.canUseNewAddress) 1f else 0.38f,
+                                ),
                                 modifier = Modifier.graphicsLayer { rotationZ = turn },
                             )
                         }
@@ -522,7 +563,7 @@ fun ReceiveScreen(
                     .padding(bottom = FeltTheme.spacing.comfortable),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                if (walletState.network == BitcoinNetwork.Signet) {
+                if (walletState.network.isSignet) {
                     // Keep the Signet action stack's height reserved across the
                     // takeover so the hero square and address never drop downward
                     // when Copy, Share and Get test bitcoin give way to Done.
@@ -566,7 +607,7 @@ fun ReceiveScreen(
                         )
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default)) {
-                            if (walletState.network == BitcoinNetwork.Signet) {
+                            if (walletState.network.isSignet) {
                                 InlineNoticeHost(
                                     text = faucetError,
                                     severity = NoticeSeverity.Error,
@@ -590,7 +631,7 @@ fun ReceiveScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            if (walletState.network == BitcoinNetwork.Signet) {
+                            if (walletState.network.isSignet) {
                                 PrimaryButton(
                                     text = "Get test bitcoin",
                                     onClick = requestSignetBitcoin,

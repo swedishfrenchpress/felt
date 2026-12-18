@@ -5,6 +5,7 @@ import java.io.File
 import com.swedishfrenchpress.felt.BuildConfig
 import com.swedishfrenchpress.felt.Core.AppLockManager
 import com.swedishfrenchpress.felt.Core.Bitcoin.BdkWalletEngine
+import com.swedishfrenchpress.felt.Core.Bitcoin.ShrincsKeys
 import com.swedishfrenchpress.felt.Core.Bitcoin.WalletEngine
 import com.swedishfrenchpress.felt.Core.Platform.AndroidSecureStorage
 import com.swedishfrenchpress.felt.Core.PriceService
@@ -50,7 +51,13 @@ data class UiRuntimePolicy(
 data class AppContainerDependencies(
     val runtimePolicy: UiRuntimePolicy = UiRuntimePolicy.Production,
     val walletEngine: (Context) -> WalletEngine = { context ->
-        BdkWalletEngine(File(context.filesDir, BdkWalletEngine.DIRECTORY_NAME))
+        BdkWalletEngine(
+            directory = File(context.filesDir, BdkWalletEngine.DIRECTORY_NAME),
+            // The SHRINCS counters, where Android's backup and device
+            // transfer never copy them: a copied counter could sign twice
+            // with the same one-time key.
+            shrincsStateDirectory = File(context.noBackupFilesDir, ShrincsKeys.STATE_DIRECTORY_NAME),
+        )
     },
     val secureStorage: (Context) -> SecureStorage = { AndroidSecureStorage(it) },
     val walletStore: (Context) -> WalletCache = { WalletStore(it) },

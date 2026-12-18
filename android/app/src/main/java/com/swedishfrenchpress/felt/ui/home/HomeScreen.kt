@@ -1,6 +1,5 @@
 package com.swedishfrenchpress.felt.ui.home
 
-import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.ui.components.SignetMarkSize
 import com.swedishfrenchpress.felt.ui.components.SignetMark
 import com.swedishfrenchpress.felt.ui.components.LocalWalletNetwork
@@ -173,8 +172,11 @@ fun HomeScreen(
         animationSpec = quietSpec(),
         label = "vault-section",
     )
+    // SHRINCSnet has no vault: its coins are locked by SHRINCS instead, so
+    // there is no row, and no room kept for one.
     val vaultSection: (@Composable (measured: Boolean) -> Unit)? = if (
-        vaultReady || (!walletState.needsOnboarding && startupFailure == null)
+        walletState.network.hasVault &&
+        (vaultReady || (!walletState.needsOnboarding && startupFailure == null))
     ) {
         { measured ->
             Column(
@@ -543,8 +545,8 @@ private fun PinnedTop(
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            // On Signet the mark is the home screen's title, between the two.
-            if (LocalWalletNetwork.current == BitcoinNetwork.Signet) {
+            // On a signet (Signet or SHRINCSnet) the mark is the home screen's title, between the two.
+            if (LocalWalletNetwork.current.isSignet) {
                 SignetMark(SignetMarkSize.Title)
             }
             IconButton(

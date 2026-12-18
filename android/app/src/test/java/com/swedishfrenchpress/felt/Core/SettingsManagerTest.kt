@@ -97,13 +97,17 @@ class SettingsManagerTest {
         val store = MemorySettings()
         val debug = SettingsManager(store, offersRegtest = true)
         assertEquals(
-            listOf(BitcoinNetwork.Bitcoin, BitcoinNetwork.Signet, BitcoinNetwork.Regtest),
+            listOf(BitcoinNetwork.Bitcoin, BitcoinNetwork.Signet, BitcoinNetwork.Shrincsnet, BitcoinNetwork.Regtest),
             debug.availableNetworks,
         )
         debug.setNetwork(BitcoinNetwork.Regtest)
 
         val release = SettingsManager(store, offersRegtest = false)
-        assertEquals(listOf(BitcoinNetwork.Bitcoin, BitcoinNetwork.Signet), release.availableNetworks)
+        // SHRINCSnet is in every build, as Signet is.
+        assertEquals(
+            listOf(BitcoinNetwork.Bitcoin, BitcoinNetwork.Signet, BitcoinNetwork.Shrincsnet),
+            release.availableNetworks,
+        )
         assertEquals(BitcoinNetwork.Bitcoin, release.state.value.network)
         assertEquals("https://blockstream.info/api", release.state.value.serverUrl)
 
@@ -116,6 +120,23 @@ class SettingsManagerTest {
         release.setNetwork(BitcoinNetwork.Signet)
         assertFalse(release.leaveNetworkNotOffered())
         assertEquals(BitcoinNetwork.Signet, SettingsManager(store, offersRegtest = false).state.value.network)
+    }
+
+    /**
+     * SHRINCSnet always uses its own server, whatever was saved for it: a
+     * Signet server shares its first block, so felt could not tell the two
+     * apart.
+     */
+    @Test
+    fun shrincsnetIgnoresASavedServer() {
+        val store = MemorySettings()
+        val manager = SettingsManager(store, offersRegtest = false)
+        manager.setNetwork(BitcoinNetwork.Shrincsnet)
+        store.setServerUrl(BitcoinNetwork.Shrincsnet, "https://blockstream.info/signet/api")
+        val nextLaunch = SettingsManager(store, offersRegtest = false)
+        assertEquals(BitcoinNetwork.Shrincsnet, nextLaunch.state.value.network)
+        assertEquals("https://mempool.shrincsnet.com/api", nextLaunch.state.value.serverUrl)
+        assertTrue(nextLaunch.state.value.usesDefaultServer)
     }
 
     @Test

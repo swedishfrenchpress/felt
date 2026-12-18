@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.Core.Bitcoin
 
 import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
+import kotlinx.serialization.Serializable
 
 /**
  * The wallet underneath the app: one BIP84 wallet on one network, one SQLite
@@ -37,8 +38,22 @@ interface WalletEngine {
     /** Closes the wallet and its store. Never waits for the server. */
     suspend fun close()
 
-    /** Removes the stored wallet of every network. The wallet must be closed. */
+    /**
+     * Removes the stored wallet of every network. The wallet must be closed.
+     * On SHRINCSnet's side, its SHRINCS counters go too, so nothing named
+     * after the wallet's key stays on the phone. Words restored later sign
+     * the stateless way, which is always safe.
+     */
     suspend fun deleteStoredWallets()
+
+    /**
+     * New words were just made in this app: their SHRINCS key has never
+     * signed anywhere, so it may start counting, for compact signatures on
+     * SHRINCSnet. Called once, at creation, on every network: the key is the
+     * same whichever network the wallet is on when it first spends there.
+     * Never for words restored or entered from elsewhere.
+     */
+    suspend fun registerFreshSeed(mnemonic: String) {}
 
     /** Points the open wallet at another Esplora server. */
     suspend fun setServer(serverUrl: String)
@@ -193,6 +208,11 @@ data class WalletSnapshot(
      * unpaid.
      */
     val unusedReceiveAddresses: List<ReceiveAddress>,
+    /**
+     * On SHRINCSnet: the address, the signing counter, and what SHRINCS put
+     * into each transaction. Null on every other network.
+     */
+    val shrincs: ShrincsWalletDetails? = null,
 )
 
 data class WalletSyncResult(
@@ -204,6 +224,7 @@ data class WalletSyncResult(
 data class ConfirmedReceipt(val txid: String, val amountSats: Long)
 
 /** Who an output pays, as far as this wallet can tell. */
+@Serializable
 enum class OutputOwner {
     /** One of our receive addresses. */
     Receive,
@@ -215,6 +236,7 @@ enum class OutputOwner {
     Other,
 }
 
+@Serializable
 data class ChainOutput(
     val valueSats: Long,
     /** Null for an output with no address form, such as OP_RETURN. */
@@ -225,6 +247,7 @@ data class ChainOutput(
 )
 
 /** One transaction as the wallet engine sees it. */
+@Serializable
 data class ChainTransaction(
     val txid: String,
     /** The total of our coins this transaction spends. */
@@ -292,6 +315,13 @@ enum class SendProblem(val message: String) {
 
     /** The wallet closed while the payment was being built (iOS `notInitialized`). */
     NotReady("The wallet isn't ready yet. Try again in a moment."),
+
+    /**
+     * On SHRINCSnet a payment is built from a look at the chain, so building
+     * one can fail for want of the server (iOS `serverUnreachable`). Review
+     * treats it as the fees not being there, and offers Try Again.
+     */
+    ServerUnreachable("Couldn't reach the server. Try again in a moment."),
 }
 
 sealed interface SendOutcome {

@@ -30,6 +30,45 @@ class FeeEstimatesTest {
         assertEquals(FeeSpeed.Normal, FeeSpeed.Default)
     }
 
+    /**
+     * SHRINCSnet makes a block every two and a half minutes, so its speeds
+     * say so, and a payment's usual wait is counted in its blocks.
+     */
+    @Test
+    fun speedsFollowTheNetworksBlockTime() {
+        val interval = BitcoinNetwork.Shrincsnet.blockIntervalMillis
+        assertEquals(150_000L, interval)
+        assertEquals(
+            listOf("About 3 minutes", "About 15 minutes", "About 6 hours"),
+            FeeSpeed.entries.map { it.detail(interval) },
+        )
+        assertEquals(
+            FeeSpeed.entries.map { it.detail },
+            FeeSpeed.entries.map { it.detail(BitcoinNetwork.Bitcoin.blockIntervalMillis) },
+        )
+        // 3, 2 and 1 sat/vB.
+        val rates = FeeRates(mapOf(FeeSpeed.Fast to 750L, FeeSpeed.Normal to 500L, FeeSpeed.Slow to 250L))
+        assertEquals(150_000L, rates.usualWaitMillis(feeSats = 300, virtualBytes = 100, blockIntervalMillis = interval))
+        assertEquals(900_000L, rates.usualWaitMillis(feeSats = 200, virtualBytes = 100, blockIntervalMillis = interval))
+        assertEquals(21_600_000L, rates.usualWaitMillis(feeSats = 100, virtualBytes = 100, blockIntervalMillis = interval))
+        assertEquals(600_000L, rates.usualWaitMillis(feeSats = 300, virtualBytes = 100))
+        assertEquals(86_400_000L, rates.usualWaitMillis(feeSats = 100, virtualBytes = 100))
+        val histogram = MempoolHistogram(listOf(MempoolHistogram.Band(floor = 5.0, vsize = 1_500_000.0)))
+        assertEquals(300_000L, histogram.usualWaitMillis(feeRate = 1.0, blockIntervalMillis = interval))
+    }
+
+    /** SHRINCSnet's server has only `/v1/fees/precise`, and its rates are held to Signet's ceiling. */
+    @Test
+    fun shrincsnetReadsPreciseFeesUnderTheSignetCeiling() {
+        val estimates = FeeEstimates.decodeMempoolPrecise(
+            "{\"fastestFee\":1,\"halfHourFee\":0.5,\"hourFee\":0.1,\"economyFee\":0.1,\"minimumFee\":0.1}",
+        )
+        val selected = checkNotNull(rates(estimates, BitcoinNetwork.Shrincsnet))
+        FeeSpeed.entries.forEach { assertEquals(250L, selected.satPerKwu(it)) }
+        val high = checkNotNull(rates(mapOf(1 to 50.0, 6 to 40.0, 144 to 30.0), BitcoinNetwork.Shrincsnet))
+        FeeSpeed.entries.forEach { assertEquals(1_250L, high.satPerKwu(it)) }
+    }
+
     @Test
     fun aRateNeverGoesUnderOneSatPerVbyte() {
         val selected = checkNotNull(rates(mapOf(1 to 0.4, 6 to 0.2, 144 to 0.1)))

@@ -2,8 +2,9 @@ package com.swedishfrenchpress.felt.Core.Bitcoin
 
 /**
  * The chains felt can hold a wallet on: [Bitcoin] until another is chosen in
- * Settings. Every build offers Signet; only a debug build offers [Regtest]
- * (PRODUCT.md, Networks, and [available]).
+ * Settings, or a test network whose coins are worth nothing: Signet,
+ * SHRINCSnet or a local Regtest. Every build offers Signet and SHRINCSnet;
+ * only a debug build offers [Regtest] (PRODUCT.md, Networks, and [available]).
  */
 enum class BitcoinNetwork(
     /** Stable id for settings, file names and launch arguments. */
@@ -49,18 +50,63 @@ enum class BitcoinNetwork(
         defaultServerUrl = "http://10.0.2.2:3000",
         backupServerUrl = null,
         explorerBaseUrl = null,
+    ),
+
+    /**
+     * A custom signet, run by a third party, where post-quantum soft-fork
+     * proposals are live: P2MR outputs (`tb1z`) checked with SHRINCS
+     * signatures. Its first block is Signet's, and its addresses are spelled
+     * like Signet's. Its consensus code is unreviewed and the chain may be
+     * reset. Its own explorer is its only server: it has no
+     * `/fee-estimates`, so the wallet falls back to its `/v1/fees/precise`.
+     */
+    Shrincsnet(
+        id = "shrincsnet",
+        displayName = "SHRINCSnet",
+        defaultServerUrl = "https://mempool.shrincsnet.com/api",
+        backupServerUrl = null,
+        explorerBaseUrl = "https://mempool.shrincsnet.com",
     );
+
+    /**
+     * A public signet: test coins, public servers and a faucet, and the
+     * test-network mark in every top bar.
+     */
+    val isSignet: Boolean
+        get() = this == Signet || this == Shrincsnet
+
+    /** Whether felt's vault is offered. SHRINCSnet's coins are locked by SHRINCS instead, so it has no vault. */
+    val hasVault: Boolean
+        get() = this != Shrincsnet
+
+    /**
+     * About how often a block comes, on average, in milliseconds: ten
+     * minutes, except on SHRINCSnet, whose signet is set to a block every two
+     * and a half. Countdowns, fee speeds and late payments are all counted
+     * in it.
+     */
+    val blockIntervalMillis: Long
+        get() = if (this == Shrincsnet) 150_000L else 600_000L
+
+    /**
+     * Whether the Server screen is offered. SHRINCSnet has one server, its
+     * own: Signet's servers share its first block, so felt could not tell a
+     * wrong one by its answers, and no one else runs one.
+     */
+    val allowsCustomServer: Boolean
+        get() = this != Shrincsnet
 
     /** A transaction's page in the block explorer. */
     fun transactionUrl(txid: String): String? = explorerBaseUrl?.let { "$it/tx/$txid" }
 
     /**
      * The public servers the Server screen offers by name: the default
-     * first, then its backup. None where there is no public server.
+     * first, then its backup. None where there is no public server, and on
+     * SHRINCSnet only its own.
      */
     val publicServers: List<PublicServer>
         get() = listOfNotNull(defaultServerUrl, backupServerUrl)
-            .takeIf { backupServerUrl != null }
+            .takeIf { backupServerUrl != null || this == Shrincsnet }
             .orEmpty()
             .map { url -> PublicServer(name = url.substringAfter("://").substringBefore("/"), url = url) }
 
@@ -69,13 +115,18 @@ enum class BitcoinNetwork(
             entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) }
 
         /**
-         * The networks the Network setting offers. Bitcoin and Signet are in
-         * every build. Regtest, whose server runs on a developer's computer,
-         * is only in a debug build: on a phone as well as the emulator,
-         * since `adb reverse` lets a phone reach the computer's server.
+         * The networks the Network setting offers. Bitcoin, Signet and
+         * SHRINCSnet are in every build: felt is a wallet for developers and
+         * the curious, who come to try SHRINCSnet. Regtest, whose server runs
+         * on a developer's computer, is only in a debug build: on a phone as
+         * well as the emulator, since `adb reverse` lets a phone reach the
+         * computer's server.
          */
-        fun available(offersRegtest: Boolean): List<BitcoinNetwork> =
-            if (offersRegtest) entries else entries - Regtest
+        fun available(offersRegtest: Boolean): List<BitcoinNetwork> {
+            val networks = mutableListOf(Bitcoin, Signet, Shrincsnet)
+            if (offersRegtest) networks += Regtest
+            return networks
+        }
     }
 }
 
