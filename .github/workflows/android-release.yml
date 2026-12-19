@@ -29,6 +29,10 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        # The action's default list includes the old "tools" package, which
+        # the SDK repository no longer serves, so name only what is needed.
+        with:
+          packages: platform-tools
 
       # SHRINCSnet's engine is the iPhone's Rust core (ios/ShrincsKit/RustCore),
       # built for Android by the app's buildShrincsCore task with cargo-ndk.
