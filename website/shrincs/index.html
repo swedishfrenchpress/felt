@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>felt</title>
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+<meta name="description" content="SHRINCS in felt: hash-based signatures from draft BIP 363, on SHRINCSnet, a test network. One address with a SHRINCS key and a P-521 key, and every spend signed with SHRINCS.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#f5f5f7">
+<link rel="canonical" href="https://feltwallet.com/shrincs">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="felt">
+<meta property="og:url" content="https://feltwallet.com/shrincs">
+<meta property="og:title" content="felt">
+<meta property="og:description" content="SHRINCS in felt: hash-based signatures from draft BIP 363, on SHRINCSnet, a test network. One address with a SHRINCS key and a P-521 key, and every spend signed with SHRINCS.">
+<meta property="og:image" content="https://feltwallet.com/img/og.png?v=5">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="felt's icon, a lowercase f over the vault's grid of cells, above the words: An experimental bitcoin wallet., with experimental circled and a red asterisk beside it.">
+<meta property="og:video" content="https://feltwallet.com/media/og.mp4?v=1">
+<meta property="og:video:secure_url" content="https://feltwallet.com/media/og.mp4?v=1">
+<meta property="og:video:type" content="video/mp4">
+<meta property="og:video:width" content="1200">
+<meta property="og:video:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@feltwallet">
+<meta name="twitter:title" content="felt">
+<meta name="twitter:description" content="SHRINCS in felt: hash-based signatures from draft BIP 363, on SHRINCSnet, a test network. One address with a SHRINCS key and a P-521 key, and every spend signed with SHRINCS.">
+<meta name="twitter:image" content="https://feltwallet.com/img/og.png?v=5">
+<meta name="twitter:image:alt" content="felt's icon, a lowercase f over the vault's grid of cells, above the words: An experimental bitcoin wallet., with experimental circled and a red asterisk beside it.">
+<link rel="icon" href="/img/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/img/icon.png">
+<link rel="preload" href="/fonts/AlloVariable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css?v=101">
+<script>
+  document.documentElement.classList.add("js");
+  // The Tulip theme, before first paint: kept from the last page or visit,
+  // or asked for with #tulip.
+  if (location.hash === "#tulip") document.documentElement.classList.add("tulip");
+  try { if (localStorage.getItem("felt-theme") === "tulip") document.documentElement.classList.add("tulip"); } catch (e) {}
+  // The browser's bar matches the tulip-pink notice band from the start in the
+  // theme; the page's own colour is kept for turning the theme off.
+  (function (m) {
+    if (!m || !document.documentElement.classList.contains("tulip")) return;
+    m.setAttribute("data-off", m.getAttribute("content"));
+    m.setAttribute("content", "#e0568b");
+  })(document.querySelector('meta[name="theme-color"]'));
+</script>
+</head>
+<body class="page-shrincs">
+
+
+<!-- felt's icon, the Squared f, drawn once and used in the bar and masthead. -->
+<svg class="sprite" aria-hidden="true" focusable="false"><symbol id="felt-icon" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#000"/><g fill="#fff" fill-opacity=".16"><rect x="141.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="829.3" width="53.3" height="53.3" rx="14.9"/></g><g fill="#fff"><rect x="386.4" y="214.4" width="79.1" height="595.1" rx="22.2"/><rect x="386.4" y="214.4" width="337.1" height="79.1" rx="22.2"/><rect x="644.4" y="214.4" width="79.1" height="165.1" rx="22.2"/><rect x="300.4" y="386.4" width="251.1" height="79.1" rx="22.2"/></g></symbol></svg>
+
+<header class="top" id="top">
+  <p class="notice"><strong>Experimental.</strong> A wallet for nerds, not recommended for secure storage.</p>
+  <div class="wrap bar">
+    <nav class="side" aria-label="Source">
+      <a href="https://github.com/swedishfrenchpress/felt">GitHub</a>
+    </nav>
+    <a class="home" href="/" aria-label="felt, home"><svg class="icon" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#felt-icon"/></svg></a>
+    <nav class="side end" aria-label="More">
+      <a href="/donate">Donate</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- The page's title. -->
+  <section class="wrap hero">
+    <h1>SHRINCS</h1>
+    <p class="lede">Hash-based signatures from draft BIP 363, on SHRINCSnet.</p>
+  </section>
+  <!-- The same picture as on the home page, drawn by /shrincs.js. -->
+  <section class="wrap doors" aria-label="SHRINCS on SHRINCSnet, in one picture">
+    <div class="doors-in">
+      <svg class="doors-pic" data-pic="shrincs" viewBox="0 0 594 210" role="img" aria-label="The wallet and its SHRINCSnet address, a tree with a SHRINCS key and a P-521 key. Bitcoin moves to the address, and the SHRINCS key signs to spend it."></svg>
+      <div class="doors-row">
+        <div class="door"><span class="door-name">felt</span><span class="door-line">Your wallet on SHRINCSnet.</span></div>
+        <ol class="doors-steps"><li>Receive</li><li>Spend</li></ol>
+        <div class="door end"><span class="door-name">P2MR address</span><span class="door-line">A SHRINCS key and a P&#8209;521&nbsp;key.</span></div>
+      </div>
+    </div>
+  </section>
+  <!-- Four short parts, kept small while the BIP is a draft. -->
+  <section class="wrap sh-page">
+    <div class="sh-part">
+      <h2>One address, two keys.</h2>
+      <p>Pick SHRINCSnet in Settings and your wallet has one Pay-to-Merkle-Root address (<code>tb1z</code>) with two leaves: a SHRINCS key (leaf version 0xc2) and a P-521 key (0xc4), the design on Delving Bitcoin. Receive, Send and History use it like any address.</p>
+    </div>
+    <div class="sh-part">
+      <h2>Signed with SHRINCS.</h2>
+      <p>felt signs every spend through the SHRINCS leaf, and never with the P-521 key. A compact signature while the phone keeps count, up to 65, and a larger stateless one when it cannot.</p>
+      <!-- The app's own key figure, from a real SHRINCSnet receipt: a compact
+           signature beside a stateless one. -->
+      <div class="ui-pair">
+        <figure><img src="/media/shrincs/compact.jpg" width="919" height="915" loading="lazy" alt="felt's SHRINCS key figure for a compact signature: the stateful tree with its first leaf lit in cyan. Signed with compact, 1 of 65, 549 bytes."><figcaption>Compact, 1 of 65: 549 bytes.</figcaption></figure>
+        <figure><img src="/media/shrincs/stateless.jpg" width="911" height="906" loading="lazy" alt="felt's SHRINCS key figure for a stateless signature: the path lit in cyan through the 10 FORS trees and each layer of the hypertree. 5,778 bytes."><figcaption>Stateless: 5,778 bytes.</figcaption></figure>
+      </div>
+    </div>
+    <div class="sh-part">
+      <h2>Checked by SHRINCSnet.</h2>
+      <p>Each receipt shows a second opinion from SHRINCSnet&rsquo;s own node and explorer, not from felt: checked on this phone, in a SHRINCSnet block, and read by its explorer.</p>
+      <figure class="ui-fig"><img src="/media/shrincs/check.jpg" width="937" height="819" loading="lazy" alt="Checked by SHRINCSnet on a receipt in felt: checked on this phone, in SHRINCSnet block 4,048, and read by SHRINCSnet's explorer, spent through the SHRINCS leaf."><figcaption>A receipt in felt, on SHRINCSnet.</figcaption></figure>
+    </div>
+    <div class="sh-part">
+      <h2>Still a draft.</h2>
+      <p>BIP 363 is a draft, and nothing on Bitcoin checks SHRINCS today. SHRINCSnet is run by a third party: its rules are unreviewed, it may be reset, and its coins are test coins.</p>
+    </div>
+    <p class="sh-links"><a href="https://github.com/bitcoin/bips/pull/2407">BIP 363</a><a href="https://delvingbitcoin.org/t/3338">The Delving design</a><a href="https://shrincsnet.com">SHRINCSnet</a><a href="https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr">bdk_shrincs</a></p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <nav class="groups" aria-label="Links">
+      <div>
+        <p class="group">felt</p>
+        <ul>
+          <li><a href="https://github.com/swedishfrenchpress/felt">Source on GitHub</a></li>
+          <li><a href="https://github.com/swedishfrenchpress/felt/blob/main/LICENSE">Apache 2.0 licence</a></li>
+          <li><a href="https://github.com/swedishfrenchpress/felt/blob/main/TRADEMARKS.md">Trademarks</a></li>
+          <li><a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a></li>
+          <li><a class="faucet-link" href="https://faucet.feltwallet.com">Faucet status<span class="faucet-cell" aria-hidden="true"></span></a></li>
+          <li><a href="/donate">Donate</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="group">Get it</p>
+        <ul>
+          <li><a href="https://github.com/swedishfrenchpress/felt">GitHub</a></li>
+          <li><a href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer">TestFlight</a></li>
+          <li><a href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer">Android APK</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="group">SHRINCS</p>
+        <ul>
+          <li><a href="https://github.com/bitcoin/bips/pull/2407">BIP 363</a></li>
+          <li><a href="https://delvingbitcoin.org/t/3338">The Delving design</a></li>
+          <li><a href="https://shrincsnet.com">SHRINCSnet</a></li>
+          <li><a href="https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr">bdk_shrincs</a></li>
+        </ul>
+      </div>
+    </nav>
+    <div class="legal">
+      <p class="disclaimer"><strong>Experimental.</strong> felt is a self custodial bitcoin wallet for nerds, and it is not safe for secure&nbsp;storage.<span> SHRINCSnet is run by a third party. felt is independent: not associated with, endorsed, sponsored, reviewed or approved by SHRINCSnet or the authors of BIP&nbsp;363.</span></p>
+      <p class="fine">Unaudited. Use only an amount you could lose.</p>
+    </div>
+  </div>
+</footer>
+
+<!-- The Tulip theme's switch: a tulip fixed in the bottom left corner of the
+     screen. An empty bud while the theme is off, a filled bloom while it is on. -->
+<button type="button" class="tulip-toggle" id="tulip-toggle" aria-pressed="false" aria-label="Tulip theme">
+  <svg viewBox="6 2 52 62" width="21" height="25" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="tulip-mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f59ac0"/><stop offset="1" stop-color="#e0568b"/></linearGradient></defs>
+    <path class="t-stem" d="M32 45V62"/>
+    <path class="t-leaf" d="M32 61C25 59 20 53 20 46C26 48 31 53 32 61Z"/>
+    <path class="t-fill" d="M18 14C17 33 23 44 32 44C41 44 47 33 46 14L39.5 21L32 8L24.5 21Z"/>
+    <path class="t-bud" d="M18 14C17 33 23 44 32 44C41 44 47 33 46 14L39.5 21L32 8L24.5 21Z"/>
+    <g class="t-bloom">
+      <path class="t-side t-l" d="M32 46C20 46 12 36 11 16C20 20 28 30 32 46Z"/>
+      <path class="t-side t-r" d="M32 46C44 46 52 36 53 16C44 20 36 30 32 46Z"/>
+      <path class="t-mid" d="M24 44C22 30 26 16 32 7C38 16 42 30 40 44Z"/>
+    </g>
+  </svg>
+</button>
+
+<script src="/tulip.js?v=10"></script>
+<script>
+  // The sticky header's height, banner included.
+  (function () {
+    var top = document.getElementById("top");
+    if (!top) return;
+    function set() { document.documentElement.style.setProperty("--bar", top.offsetHeight + "px"); }
+    set();
+    addEventListener("resize", set);
+  })();
+</script>
+<script src="/shrincs.js?v=2"></script>
+<script defer src="/faucet-status.js?v=1"></script>
+</body>
+</html>

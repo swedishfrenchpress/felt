@@ -1,8 +1,8 @@
 # felt website
 
 A static, dark site for felt: an experimental, self custodial bitcoin wallet
-for nerds, not safe for secure storage. Its first experiment, a quantum vault,
-is shown with recordings from the app. No build step.
+for nerds, not safe for secure storage. Its experiments are a quantum vault,
+shown with recordings from the app, and SHRINCS on SHRINCSnet. No build step.
 
 - `index.html`: the home page.
 - `quantum-vault/how-it-works/index.html` and `quantum-vault/pqsb/index.html`:
@@ -17,6 +17,20 @@ is shown with recordings from the app. No build step.
   are absolute (`/styles.css`, `/media/`). It ends with the independence note:
   felt is not associated with, endorsed, sponsored, reviewed or approved by
   Espresso Systems. Keep it on every vault page.
+- `shrincs/index.html`: SHRINCS, at `/shrincs`: hash-based signatures from
+  draft BIP 363 on SHRINCSnet, a third party's test network. The home page's
+  picture, then four short parts (the address, the signature, Checked by
+  SHRINCSnet, still a draft) and links to BIP 363, the Delving design,
+  SHRINCSnet and bdk_shrincs. Keep its words small while the BIP is a draft,
+  and keep them true to `docs/product/PRODUCT.md`: never call it quantum
+  safe (its P-521 leaf is not, until the Tripwire). Its footer says felt is
+  independent of SHRINCSnet and the BIP's authors.
+- `media/shrincs/`: stills of a real SHRINCSnet receipt in the app, cut from
+  the highlights launch films `shrincs-receipt` and `shrincsnet-quickbeat`
+  (December 2026): the key figure for a compact and a stateless signature,
+  and Checked by SHRINCSnet. Block numbers and times show, since the network
+  is the point here. Cut new ones if the receipt changes.
+- `shrincs.js`: the SHRINCS picture, used by the home page and `/shrincs`.
 - `donate/index.html`: Donate, at `/donate`, linked from the footer of every
   page under felt. One card like the app's receive screen: the coin above it
   (Bitcoin, Monero, Ethereum, Solana), and for bitcoin a switch between
@@ -75,8 +89,18 @@ is shown with recordings from the app. No build step.
   only while on screen and never holds the page's scroll; with Reduce Motion
   nothing travels, the vault stands protected, and tapping it toggles it opened.
   - Its card, in words only, leads to How Bitcoin PQSB works.
+  SHRINCS is the second. Its row's glyph is its address's tree in cells, the
+  P-521 leaf held back. Its story is the same kind of picture, drawn by
+  `shrincs.js`: the wallet on the left and its SHRINCSnet address on the
+  right, a Pay-to-Merkle-Root tree with a SHRINCS leaf and a P-521 leaf. A
+  light carries the bitcoin to the address (Receive), the SHRINCS leaf lights
+  in SHRINCSnet's cyan (`--cyan`, the app's #21B8F2) and its path climbs to
+  the root as the signature does, and the light carries it back (Spend). The
+  P-521 leaf is never used. With Reduce Motion it holds on the spend. Under
+  it, one quiet line says BIP 363 is a draft and SHRINCSnet is a third
+  party's test network; its card leads to `/shrincs`. `#shrincs` opens it.
   `#quantum-vault`, or a link to anything inside it, opens it. Under it the
-  index goes on in three empty rows drawn in dots, each fainter than the
+  index goes on in two empty rows drawn in dots, each fainter than the
   last, to say more experiments are coming; the next one takes the first
   row's place. Footer parts marked
   `data-exp="<experiment id>"` join the footer only while that experiment is

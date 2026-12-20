@@ -37,7 +37,7 @@
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/AlloVariable.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=99">
+<link rel="stylesheet" href="styles.css?v=101">
 <script>
   // How the vault works has its own page now, and so has the vault's four-step
   // story. Links to their old places on this page (#how, #nerd, the parts of
@@ -116,7 +116,7 @@
   <section class="experiments" id="experiments">
     <div class="wrap exp-intro">
       <h2>Experiments</h2>
-      <p class="lede">New Bitcoin ideas, built into the wallet to try on a real phone.<br>One so far, with more to come.</p>
+      <p class="lede">New Bitcoin ideas, built into the wallet to try on a real phone.<br>Two so far, with more to come.</p>
     </div>
 
     <!-- One experiment: its name in the index, which opens like an accordion
@@ -167,13 +167,54 @@
     </div>
     </div>
 
+    <!-- SHRINCS on SHRINCSnet: hash-based signatures from draft BIP 363, on
+         a third party's test network. Its story is one picture, drawn by
+         /shrincs.js: the wallet and its address's tree, the SHRINCS leaf
+         signing. Under it, one quiet line on the draft and the network. -->
+    <div class="exp" id="shrincs">
+    <div class="wrap exp-head" id="shrincsnet">
+      <button type="button" class="exp-card" aria-expanded="false" aria-controls="shrincs-body">
+        <span class="exp-lock" data-glyph="tree" aria-hidden="true"></span>
+        <span class="exp-text">
+          <span class="exp-title">SHRINCS</span>
+          <span class="exp-sub">Hash-based signatures from draft BIP 363, live on SHRINCSnet, a test&nbsp;network.</span>
+        </span>
+        <span class="exp-act"><span class="when-shut">Open</span><span class="when-open x-cells" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i></span></span>
+      </button>
+    </div>
+
+    <div class="exp-body" id="shrincs-body">
+  <section class="wrap doors" aria-label="SHRINCS on SHRINCSnet, in one picture">
+    <div class="doors-in">
+      <p class="lede doors-say">On SHRINCSnet your wallet has one address with two keys. felt signs every spend with the SHRINCS&nbsp;key.</p>
+      <svg class="doors-pic" data-pic="shrincs" viewBox="0 0 594 210" role="img" aria-label="The wallet and its SHRINCSnet address, a tree with a SHRINCS key and a P-521 key. Bitcoin moves to the address, and the SHRINCS key signs to spend it."></svg>
+      <div class="doors-row">
+        <div class="door"><span class="door-name">felt</span><span class="door-line">Your wallet on SHRINCSnet.</span></div>
+        <ol class="doors-steps"><li>Receive</li><li>Spend</li></ol>
+        <div class="door end"><span class="door-name">P2MR address</span><span class="door-line">A SHRINCS key and a P&#8209;521&nbsp;key.</span></div>
+      </div>
+      <p class="sh-note">BIP 363 is a draft. SHRINCSnet is a test network run by a third party: its rules are unreviewed, it may be reset, and its coins are test coins.</p>
+    </div>
+  </section>
+
+      <div class="wrap exp-more">
+        <a class="exp-feature slim" href="/shrincs">
+          <span class="exp-feature-text">
+            <span class="exp-feature-title">How SHRINCS works</span>
+            <span class="exp-feature-sub">The address, the signature, and who checks it.</span>
+          </span>
+          <span class="exp-feature-go">Read how it works</span>
+        </a>
+      </div>
+    </div>
+    </div>
+
     <!-- Experiments still to come: the index goes on in empty rows, each a
          square (a bud in the Tulip theme) and two lines drawn in dots, fainter
          as they go down. When the
          next experiment is ready, it takes the first row's place. -->
     <div class="wrap exp-slots">
       <p class="sr">More experiments are on the way.</p>
-      <div class="exp-slot" aria-hidden="true"><svg class="slot-square" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" pathLength="100"/><path class="slot-bud" pathLength="100" d="M8.67 12C7 43.67 17 62 32 62C47 62 57 43.67 55.33 12L44.5 23.67L32 2L19.5 23.67Z"/></svg><span class="slot-lines"><i></i><i></i></span></div>
       <div class="exp-slot" aria-hidden="true"><svg class="slot-square" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" pathLength="100"/><path class="slot-bud" pathLength="100" d="M8.67 12C7 43.67 17 62 32 62C47 62 57 43.67 55.33 12L44.5 23.67L32 2L19.5 23.67Z"/></svg><span class="slot-lines"><i></i><i></i></span></div>
       <div class="exp-slot" aria-hidden="true"><svg class="slot-square" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" pathLength="100"/><path class="slot-bud" pathLength="100" d="M8.67 12C7 43.67 17 62 32 62C47 62 57 43.67 55.33 12L44.5 23.67L32 2L19.5 23.67Z"/></svg><span class="slot-lines"><i></i><i></i></span></div>
     </div>
@@ -311,11 +352,26 @@
       };
     }
 
+    // SHRINCS's glyph: its address's tree, a root, a branch and two leaves,
+    // the SHRINCS leaf lit and the P-521 leaf held back.
+    var TREE = { 0: [3, 4, 5], 1: [4], 2: [2, 3, 4, 5, 6], 3: [2, 6], 4: [2, 6] };
+    function tree(box) {
+      for (var r = 0; r < 9; r++) for (var c = 0; c < 9; c++) {
+        var i = document.createElement("i");
+        i.style.gridRow = r + 1; i.style.gridColumn = c + 1;
+        if ((TREE[r] || []).indexOf(c) >= 0 || (r >= 5 && r <= 7 && c >= 1 && c <= 3)) i.className = "body";
+        else if (r >= 5 && r <= 7 && c >= 5 && c <= 7) i.className = "leaf";
+        box.appendChild(i);
+      }
+    }
+
     var all = exps.map(function (exp) {
       var toggle = exp.querySelector(".exp-card"), body = exp.querySelector(".exp-body");
       if (!toggle || !body) return null;
       var lock = exp.querySelector('.exp-lock[data-glyph="padlock"]');
       var shackle = lock ? padlock(lock) : function () {};
+      var branch = exp.querySelector('.exp-lock[data-glyph="tree"]');
+      if (branch) tree(branch);
       shackle(false);
       // Opening, the body unfolds in place as far as the bottom of the screen,
       // and the story rises into it; what lies below the screen is already
@@ -365,7 +421,7 @@
             return;
           }
           var DELAYS = [40, 80, 115, 145];
-          [].slice.call(body.querySelectorAll(".doors-say, .doors-pic, .doors-row, .exp-more")).forEach(function (el, k) {
+          [].slice.call(body.querySelectorAll(".doors-say, .doors-pic, .doors-row, .sh-note, .exp-more")).forEach(function (el, k) {
             kids.push(el.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }],
               { duration: 240, delay: DELAYS[Math.min(k, 3)], easing: EASE, fill: "backwards" }));
           });
@@ -773,6 +829,7 @@
   })();
 
 </script>
+<script src="/shrincs.js?v=2"></script>
 <script defer src="faucet-status.js?v=1"></script>
 </body>
 </html>
