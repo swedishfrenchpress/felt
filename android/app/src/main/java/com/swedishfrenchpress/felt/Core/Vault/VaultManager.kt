@@ -105,6 +105,13 @@ class VaultManager(
     @Volatile
     private var isSearching = false
 
+    /**
+     * A stop was asked for. The search is on screen a moment before [search]
+     * is set, and a stop in that moment would otherwise be lost.
+     */
+    @Volatile
+    private var stopAsked = false
+
     /** The found spend is with the server, which has not answered yet. */
     @Volatile
     private var isSending = false
@@ -613,7 +620,9 @@ class VaultManager(
 
     /** Stops or pauses the search. Progress is saved in a checkpoint; nothing has been sent. */
     fun cancelSearch() {
-        if (isSearching) search?.cancel()
+        if (!isSearching) return
+        stopAsked = true
+        search?.cancel()
     }
 
     /** Pauses the search cleanly (for example on Pause or when backgrounding). */
@@ -842,6 +851,7 @@ class VaultManager(
 
     /** Runs the search. Null when it was paused or stopped by the user. */
     private suspend fun find(begun: Begun, session: Int, network: BitcoinNetwork): VaultSpend? {
+        stopAsked = false
         isSearching = true
         thermalPaused = false
         val resumeCheckpoint = begun.record.checkpoint?.let(VaultSearchCheckpoint::decode)
@@ -882,6 +892,7 @@ class VaultManager(
                     }
                 }
                 search = running
+                if (stopAsked) running.cancel()
                 try {
                     val spend = running.await()
                     // The last report is made before the spend is handed back, so it
