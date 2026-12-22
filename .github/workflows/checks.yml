@@ -18,10 +18,8 @@ concurrency:
 jobs:
   ios:
     name: iPhone checks
-    # Xcode and Rust move together: Apple's tools must be able to read what
-    # Rust writes. Xcode 26 reads LLVM 21, which Rust 1.94 has, and not the
-    # LLVM 23 of Rust 1.100. The xcode-27 runner would take the newer pair, but
-    # GitHub could not supply one. Raise both in one change.
+    # Xcode and Rust are pinned, so an update on GitHub's side cannot turn the
+    # checks red. Move to the xcode-27 runner once GitHub can supply one.
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -45,7 +43,7 @@ jobs:
       - name: Set up Rust for SHRINCSnet's engine
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.94.0"
+          toolchain: "1.100.1"
           targets: aarch64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
 
       - name: Check
