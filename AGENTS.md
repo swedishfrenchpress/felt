@@ -27,7 +27,8 @@
 
 ## Checks
 
-- `scripts/check.sh ios` and `scripts/check.sh android` run the unit tests that every pull request must pass. While working, run only the tests that cover the change. GitHub runs the rest.
+- `scripts/check.sh ios` and `scripts/check.sh android` run the unit tests, and GitHub runs both on every pull request. While working, run only the tests that cover the change.
+- `main` takes only pull requests whose Android checks pass. The iPhone checks are not required, because GitHub is often short of Macs and cancels them. When a change touches `ios/` and that result is missing or cancelled, run `scripts/check.sh ios` on the Mac and say so before merging. A real iPhone failure is never merged.
 - Never loosen, skip or delete a test to get a pull request through. If a test is wrong, say so and why.
 - Several sessions share the simulators. Set `IOS_DEST` to a simulator of your own when another session is using the default one.
 
