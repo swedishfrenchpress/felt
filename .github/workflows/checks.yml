@@ -18,15 +18,21 @@ concurrency:
 jobs:
   ios:
     name: iPhone checks
-    runs-on: macos-26
+    # Xcode and Rust move together: Apple's tools must be able to read what
+    # this Rust writes, and Xcode 26's cannot. Raise both in one change.
+    runs-on: xcode-27
     timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
 
-      - name: Show Xcode and simulators
+      - name: Make a simulator
         run: |
           xcodebuild -version
-          xcrun simctl list devices available
+          xcrun simctl list runtimes
+          udid="$(xcrun simctl create checks 'iPhone 17 Pro')"
+          echo "IOS_DEST=platform=iOS Simulator,id=$udid" >> "$GITHUB_ENV"
 
       - name: Keep SHRINCSnet's engine between runs
         uses: actions/cache@v4
@@ -35,8 +41,9 @@ jobs:
           key: shrincs-xcframework-${{ hashFiles('ios/ShrincsKit/RustCore/**', 'ios/ShrincsKit/build-xcframework.sh') }}
 
       - name: Set up Rust for SHRINCSnet's engine
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.100.1"
           targets: aarch64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
 
       - name: Check
