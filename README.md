@@ -214,6 +214,16 @@ cd android
 
 ### Testing
 
+`scripts/check.sh` runs every unit test below, and GitHub runs the same script
+on each pull request. Add `ios` or `android` for one side only. It needs Rust,
+and `cargo-ndk` for Android, to build SHRINCSnet's engine.
+
+```sh
+scripts/check.sh
+```
+
+The parts, one at a time:
+
 ```sh
 # iOS app
 cd ios && xcodebuild test -project felt.xcodeproj -scheme felt \
