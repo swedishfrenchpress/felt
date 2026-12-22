@@ -29,9 +29,10 @@ seal() { # <target> <sdk> <arch> <platform> <oldest system>
     -exported_symbol _shrincs_call -exported_symbol _shrincs_free \
     -o "$dir/sealed/shrincs_core.o"
   xcrun libtool -static -o "$dir/sealed/libshrincs_core.a" "$dir/sealed/shrincs_core.o"
-  # Only those two may be left visible.
+  # Only those two may be left visible. nm reads the symbols alone and skips
+  # the compiler's embedded data, which can be newer than Xcode understands.
   local seen
-  seen="$(xcrun nm -gU "$dir/sealed/libshrincs_core.a" | awk 'NF >= 3 { print $NF }' | sort | tr '\n' ' ')"
+  seen="$(xcrun nm -gU --no-llvm-bc "$dir/sealed/libshrincs_core.a" | awk 'NF >= 3 { print $NF }' | sort | tr '\n' ' ')"
   if [ "$seen" != "_shrincs_call _shrincs_free " ]; then
     echo "error: $1 still shows: $seen" >&2
     exit 1

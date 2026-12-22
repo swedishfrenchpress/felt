@@ -21,9 +21,16 @@
 
 - felt is built iOS first. Every feature, fix and design change is made and finished in Swift and SwiftUI (`ios/`) only.
 - Android (`android/`) waits until the owner has signed off on the iOS version. Do not edit Android code, add Android parity work, or mention Android in plans, questions or docs, unless the task explicitly asks for Android.
-- When Android work does start, it follows the finished iOS behaviour and uses Jetpack Compose.
+- When Android work does start, it follows the finished iOS behaviour and uses Jetpack Compose. The aim is then the same features on both apps, tracked in `docs/product/ios-android-parity-checklist.md`.
 - Use only native platform components. Do not introduce cross-platform UI frameworks or web-based UI substitutes.
 - Local Android release signing (`*.jks`, `*.keystore`, `android/keystore.properties`) is gitignored. Never commit keystores or signing credentials.
+
+## Checks
+
+- `scripts/check.sh ios` and `scripts/check.sh android` run the unit tests, and GitHub runs both on every pull request. While working, run only the tests that cover the change.
+- `main` takes only pull requests whose Android checks pass. The iPhone checks are not required, because GitHub is often short of Macs and cancels them. When a change touches `ios/` and that result is missing or cancelled, run `scripts/check.sh ios` on the Mac and say so before merging. A real iPhone failure is never merged.
+- Never loosen, skip or delete a test to get a pull request through. If a test is wrong, say so and why.
+- Several sessions share the simulators. Set `IOS_DEST` to a simulator of your own when another session is using the default one.
 
 ## Commits, docs and rules
 

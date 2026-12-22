@@ -32,6 +32,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -150,16 +152,25 @@ class VaultManagerTest {
         throw AssertionError("Timed out waiting for $what. The vault is ${state.value}", error)
     }
 
-    /** Moves back and waits until the attempt is over, one way or the other. */
+    /**
+     * Moves back and waits until the attempt is over, one way or the other.
+     * The search leaves the attempt on a thread of its own, which goes on
+     * looking at the wallet after the result shows. Waiting for it to end
+     * keeps what the test does next from running at the same time.
+     */
     private suspend fun VaultManager.moveBackAndWait(): VaultState {
         val before = engine.rawBroadcasts.size
+        val others = scope.coroutineContext.job.children.toSet()
         moveBack()
-        return await("the attempt to move back to end") { current ->
+        val attempt = scope.coroutineContext.job.children.filter { it !in others }.toList()
+        val ended = await("the attempt to move back to end") { current ->
             val stage = current.status?.stage
             val sent = stage == VaultStatus.Stage.MovingOut && current.status?.payment != null
             val refused = stage == VaultStatus.Stage.Protected && current.errorMessage != null
             sent || refused || (stage == null && engine.rawBroadcasts.size > before)
         }
+        withTimeout(60_000) { attempt.joinAll() }
+        return ended
     }
 
     private fun expectedFee(vault: Vault, fastSatPerVb: Double): Long {
