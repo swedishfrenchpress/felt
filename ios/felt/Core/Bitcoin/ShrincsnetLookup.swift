@@ -1,20 +1,22 @@
 import Foundation
 
-/// What SHRINCSnet's own tools say about a transaction: its block, and which
-/// leaf each Pay-to-Merkle-Root input was spent through. A second opinion that
+/// What SHRINCSnet's own tools say about a transaction: its block, how each
+/// Pay-to-Merkle-Root input was spent, and with which keys. A second opinion that
 /// does not come from felt: the network's explorer reads the transaction with
 /// its own code, through its MCP server's `get_transaction` tool.
 struct ShrincsnetReading: Codable, Equatable, Sendable {
     let height: UInt32?
     let blockTime: Date?
-    /// One per P2MR input, as the explorer names its leaf: "pqc (0xc2)",
-    /// "ecc (0xc4)" or "hashcover (0xc0)".
+    /// One per input the explorer read a leaf of, as it names it: "p2mr_c2"
+    /// for a Pay-to-Merkle-Root leaf of version 0xc2, "p2mr_c0", "taproot_c2".
     let spends: [String]
+    /// The keys in the 0xc2 leaves spent: "shrincs", "secp256k1" or "p521".
+    let keyTypes: [String]
     /// How many of its outputs are P2MR outputs.
     let p2mrOutputs: Int
 
     var spentThroughSHRINCS: Bool {
-        !spends.isEmpty && spends.allSatisfy { $0.hasPrefix("pqc") }
+        !spends.isEmpty && spends.allSatisfy { $0 == "p2mr_c2" } && keyTypes == ["shrincs"]
     }
 
     /// The reading can no longer change: its transaction is in a block, and,
@@ -38,7 +40,8 @@ struct ShrincsnetLookup: Sendable {
         }
     }
 
-    /// Nil when SHRINCSnet cannot be reached or does not know the transaction.
+    /// Nil when SHRINCSnet cannot be reached, does not know the transaction,
+    /// or answers in a form felt does not know.
     func reading(txid: String) async -> ShrincsnetReading? {
         var request = URLRequest(url: ShrincsnetBroadcaster.endpoint)
         request.httpMethod = "POST"
@@ -56,7 +59,10 @@ struct ShrincsnetLookup: Sendable {
     }
 
     /// Reads the tool's answer: its text is JSON with a `summary` holding the
-    /// block (`status`) and the P2MR reading (`p2mr.spends`, `p2mr.outputs`).
+    /// block (`status`) and the reading under the network's rules
+    /// (`hashstone`). An answer without that reading is no reading: the
+    /// network has renamed it before, and its absence says nothing about the
+    /// payment.
     static func read(_ data: Data) -> ShrincsnetReading? {
         struct Envelope: Decodable {
             struct Result: Decodable {
@@ -73,12 +79,13 @@ struct ShrincsnetLookup: Sendable {
                     let block_height: UInt32?
                     let block_time: Double?
                 }
-                struct P2MR: Decodable {
-                    let outputs: Int?
-                    let spends: [String]?
+                struct Hashstone: Decodable {
+                    let p2mr_outputs: Int
+                    let spends: [String: Int]
+                    let c2_key_types: [String]
                 }
                 let status: Status?
-                let p2mr: P2MR?
+                let hashstone: Hashstone?
             }
             let summary: Summary?
         }
@@ -86,13 +93,15 @@ struct ShrincsnetLookup: Sendable {
               envelope.result?.isError != true,
               let text = envelope.result?.content?.first?.text,
               let answer = try? JSONDecoder().decode(Answer.self, from: Data(text.utf8)),
-              let summary = answer.summary else { return nil }
+              let summary = answer.summary, let hashstone = summary.hashstone else { return nil }
         let confirmed = summary.status?.confirmed == true
         return ShrincsnetReading(
             height: confirmed ? summary.status?.block_height : nil,
             blockTime: confirmed ? summary.status?.block_time.map { Date(timeIntervalSince1970: $0) } : nil,
-            spends: summary.p2mr?.spends ?? [],
-            p2mrOutputs: summary.p2mr?.outputs ?? 0
+            spends: hashstone.spends.sorted { $0.key < $1.key }
+                .flatMap { Array(repeating: $0.key, count: min(max($0.value, 0), 1_000)) },
+            keyTypes: hashstone.c2_key_types,
+            p2mrOutputs: hashstone.p2mr_outputs
         )
     }
 }

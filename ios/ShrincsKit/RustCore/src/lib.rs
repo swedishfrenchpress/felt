@@ -1,8 +1,8 @@
-//! felt's wallet on SHRINCSnet: one Pay-to-Merkle-Root address with two
-//! leaves, a SHRINCS key (leaf version 0xc2) and a P-521 key (0xc4), as the
-//! Delving design has in mind. Coins are received to it as to any address and
-//! spent through the SHRINCS leaf. The core plans, signs and reads the chain;
-//! Swift broadcasts, since SHRINCSnet's explorer does not take broadcasts.
+//! felt's wallet on SHRINCSnet: one Pay-to-Merkle-Root address with one
+//! leaf, a SHRINCS key, under the network's Hashstone rules (`hashstone.rs`).
+//! Coins are received to it as to any address and spent through that leaf.
+//! The core plans, signs and reads the chain; Swift broadcasts, since
+//! SHRINCSnet's explorer does not take broadcasts.
 //!
 //! Swift talks to it through one C function that takes a JSON request and
 //! returns a JSON answer (`shrincs_call`), and one that frees the answer.
@@ -15,6 +15,7 @@
 
 #[cfg(target_os = "android")]
 mod android;
+mod hashstone;
 
 use std::collections::BTreeSet;
 use std::ffi::{c_char, CStr, CString};
@@ -22,15 +23,22 @@ use std::str::FromStr;
 
 use bdk_esplora::esplora_client::{self, BlockingClient};
 use bdk_esplora::EsploraExt;
-use bdk_wallet::bitcoin::{Address, Amount, FeeRate, Network, OutPoint, Psbt, Transaction};
-use bdk_wallet::chain::ChainPosition;
-use bdk_wallet::coin_selection::LargestFirstCoinSelection;
-use bdk_wallet::p2mr::{self, p521, MrLeafVersion};
-use bdk_wallet::shrincs::{
-    self, FileStateStore, FileStateStoreError, KeyState, ShrincsSigner, SignatureKind, StateStore,
-    Structure,
+use bdk_wallet::bitcoin::absolute::LockTime;
+use bdk_wallet::bitcoin::constants::genesis_block;
+use bdk_wallet::bitcoin::transaction::Version;
+use bdk_wallet::bitcoin::{
+    Address, Amount, FeeRate, Network, OutPoint, Psbt, ScriptBuf, Sequence, Transaction, TxIn, TxOut,
+    Weight, Witness,
 };
-use bdk_wallet::{KeychainKind, Wallet};
+use bdk_wallet::chain::indexer::spk_txout::SpkTxOutIndex;
+use bdk_wallet::chain::local_chain::LocalChain;
+use bdk_wallet::chain::spk_client::SyncRequest;
+use bdk_wallet::chain::{
+    CanonicalizationParams, ChainPosition, ConfirmationBlockTime, FullTxOut, IndexedTxGraph,
+};
+use bdk_wallet::shrincs::{
+    self, FileStateStore, FileStateStoreError, KeyState, SignatureKind, StateStore, Structure,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -46,8 +54,6 @@ const COMPACT_SIGNATURES: u64 = TREE_DEPTH as u64 + 1;
 struct Account {
     /// 48 bytes, hex: the seed of the SHRINCS key.
     shrincs_seed: String,
-    /// 32 bytes, hex: the seed of the P-521 key.
-    p521_seed: String,
     /// The directory of the SHRINCS signing state. Device only, never backed up.
     state_dir: String,
 }
@@ -109,9 +115,9 @@ struct Output {
 /// What a spend of the wallet's coins put on chain, read from its witness.
 #[derive(Serialize)]
 struct Spend {
-    /// "pqc" (0xc2, SHRINCS), "ecc" (0xc4, P-521), or "other".
+    /// "pqc" (a SHRINCS key's leaf, 0xc2) or "other".
     leaf: &'static str,
-    /// The signature, with its sighash byte.
+    /// The signature, with its sighash byte if it has one.
     signature_bytes: usize,
     /// "stateful" or "stateless", from the signature's header.
     kind: &'static str,
@@ -145,7 +151,6 @@ struct Facts {
 struct Keys {
     shrincs_secret: shrincs::SecretKey,
     shrincs_public: shrincs::PublicKey,
-    p521: p521::SecretKey,
 }
 
 fn unhex<const N: usize>(text: &str) -> Result<[u8; N], String> {
@@ -165,12 +170,7 @@ impl Account {
         let (shrincs_secret, shrincs_public) =
             shrincs::scheme::keygen(&seed, Structure::unbalanced(TREE_DEPTH))
                 .map_err(|e| format!("SHRINCS key: {e:?}"))?;
-        let p521_seed: [u8; 32] = unhex(&self.p521_seed)?;
-        Ok(Keys {
-            shrincs_secret,
-            shrincs_public,
-            p521: p521::SecretKey::from_seed(&p521_seed),
-        })
+        Ok(Keys { shrincs_secret, shrincs_public })
     }
 
     fn store(&self) -> Result<FileStateStore, String> {
@@ -178,16 +178,63 @@ impl Account {
     }
 }
 
-fn wallet(keys: &Keys) -> Result<Wallet, String> {
-    let descriptor = p2mr::pqc_and_ecc_descriptor(&keys.shrincs_public, &keys.p521.public_key());
-    Wallet::create_single(descriptor)
-        .network(Network::Signet)
-        .create_wallet_no_persist()
-        .map_err(|e| e.to_string())
+/// What the chain holds for the wallet's one address. It starts from nothing
+/// at every look.
+struct Wallet {
+    script_pubkey: ScriptBuf,
+    chain: LocalChain,
+    graph: IndexedTxGraph<ConfirmationBlockTime, SpkTxOutIndex<()>>,
 }
 
-fn address(wallet: &Wallet) -> String {
-    wallet.peek_address(KeychainKind::External, 0).address.to_string()
+type Coin = FullTxOut<ConfirmationBlockTime>;
+
+impl Wallet {
+    fn new(keys: &Keys) -> Self {
+        let script_pubkey = hashstone::script_pubkey(&keys.shrincs_public);
+        let mut index = SpkTxOutIndex::default();
+        index.insert_spk((), script_pubkey.clone());
+        // SHRINCSnet shares Signet's first block.
+        let (chain, _) = LocalChain::from_genesis_hash(genesis_block(Network::Signet).block_hash());
+        Wallet { script_pubkey, chain, graph: IndexedTxGraph::new(index) }
+    }
+
+    fn address(&self) -> String {
+        Address::from_script(&self.script_pubkey, Network::Signet)
+            .expect("a witness program has an address")
+            .to_string()
+    }
+
+    fn sent_and_received(&self, tx: &Transaction) -> (Amount, Amount) {
+        self.graph.index.sent_and_received(tx, ..)
+    }
+
+    fn unspent(&self) -> Vec<Coin> {
+        let tip = self.chain.tip().block_id();
+        self.graph
+            .graph()
+            .filter_chain_unspents(
+                &self.chain,
+                tip,
+                CanonicalizationParams::default(),
+                self.graph.index.outpoints().iter().cloned(),
+            )
+            .map(|(_, coin)| coin)
+            .filter(|coin| coin.is_mature(tip.height))
+            .collect()
+    }
+
+    /// Confirmed, or the wallet's own unconfirmed change. A payment on its
+    /// way in could yet be replaced or dropped, so it counts from its first
+    /// block, as in every felt wallet. There is one address for everything,
+    /// so change is told by whether its transaction spent our coins.
+    fn is_settled(&self, coin: &Coin) -> bool {
+        coin.chain_position.is_confirmed()
+            || self
+                .graph
+                .graph()
+                .get_tx(coin.outpoint.txid)
+                .is_some_and(|tx| self.sent_and_received(&tx).0 > Amount::ZERO)
+    }
 }
 
 fn client(server: &str) -> BlockingClient {
@@ -202,14 +249,21 @@ fn sync(wallet: &mut Wallet, client: &BlockingClient) -> Result<(), String> {
     // then read as unconfirmed. Seen on 2026-12-15. So when a payment the
     // server places in a block does not land in one, it is asked once more.
     for attempt in 0..2 {
-        // One address: a gap of one is all there is to look at.
-        let update = client
-            .full_scan(wallet.start_full_scan(), 1, 2)
-            .map_err(|e| format!("server: {e}"))?;
+        let request = SyncRequest::builder()
+            .chain_tip(wallet.chain.tip())
+            .spks([wallet.script_pubkey.clone()])
+            .build();
+        let update = client.sync(request, 2).map_err(|e| format!("server: {e}"))?;
         let anchored: BTreeSet<_> = update.tx_update.anchors.iter().map(|(_, txid)| *txid).collect();
-        wallet.apply_update(update).map_err(|e| e.to_string())?;
+        if let Some(tip) = update.chain_update {
+            wallet.chain.apply_update(tip).map_err(|e| e.to_string())?;
+        }
+        let _ = wallet.graph.apply_update(update.tx_update);
+        let tip = wallet.chain.tip().block_id();
         let landed = wallet
-            .transactions()
+            .graph
+            .graph()
+            .list_canonical_txs(&wallet.chain, tip, CanonicalizationParams::default())
             .filter(|t| t.chain_position.is_confirmed() && anchored.contains(&t.tx_node.txid))
             .count();
         if landed == anchored.len() || attempt == 1 {
@@ -235,26 +289,32 @@ fn signing_state(keys: &Keys, store: &FileStateStore) -> Result<Value, String> {
         "kind": kind,
         "used": used,
         "stateful_left": left,
-        "next_signature_bytes": structure.signature_size(usable),
+        "next_signature_bytes": hashstone::signature_size(structure, usable),
     }))
 }
 
-fn next_counter(keys: &Keys, store: &FileStateStore) -> Option<u64> {
+/// The largest among the next `count` signatures, so a fee allows for it.
+fn largest_signature(keys: &Keys, store: &FileStateStore, count: usize) -> Result<usize, String> {
     let structure = keys.shrincs_secret.structure();
-    store
+    let next = store
         .state(&keys.shrincs_public)
-        .ok()
-        .flatten()
-        .and_then(|s| s.usable_counter(structure))
+        .map_err(|e| e.to_string())?
+        .and_then(|s| s.usable_counter(structure));
+    Ok((0..count.max(1) as u64)
+        .map(|n| hashstone::signature_size(structure, next.map(|first| first + n)))
+        .max()
+        .unwrap_or(shrincs::STATELESS_SIGNATURE_SIZE))
 }
 
 fn describe(account: &Account) -> Result<Value, String> {
     let keys = account.keys()?;
-    let wallet = wallet(&keys)?;
+    let wallet = Wallet::new(&keys);
     let store = account.store()?;
     Ok(json!({
-        "address": address(&wallet),
-        "descriptor": wallet.public_descriptor(KeychainKind::External).to_string(),
+        "address": wallet.address(),
+        // How the address is made, in the notation of SHRINCSnet's BDK:
+        // `pk_mux` is `<key> OP_CHECKSIG` in a leaf of version 0xc2.
+        "descriptor": format!("mr(pk_mux(shrincs({})))", keys.shrincs_public),
         "signing": signing_state(&keys, &store)?,
     }))
 }
@@ -271,44 +331,24 @@ fn register(account: &Account) -> Result<Value, String> {
     Ok(json!({ "registered": registered, "signing": signing_state(&keys, &store)? }))
 }
 
-/// The leaf a P2MR input was spent through, and its signature, from the
-/// witness: the signature first, then the leaf's script, then the control
-/// block, whose first byte (less its low bit) is the leaf version.
-fn spend_of(witness: &bdk_wallet::bitcoin::Witness) -> Spend {
-    let items: Vec<&[u8]> = witness.iter().collect();
-    let leaf = match items.last().and_then(|c| c.first()) {
-        Some(b) if b & 0xfe == 0xc2 => "pqc",
-        Some(b) if b & 0xfe == 0xc4 => "ecc",
-        _ => "other",
-    };
-    let signature = items.first().copied().unwrap_or_default();
-    let signature_bytes = signature.len();
-    // The witness carries the signature with its sighash byte; the header
-    // read wants the signature alone.
-    let parsed = if leaf == "pqc" && !signature.is_empty() {
-        shrincs::scheme::signature_kind(&signature[..signature.len() - 1])
-            .or_else(|| shrincs::scheme::signature_kind(signature))
-    } else {
-        None
-    };
-    let (kind, leaf_depth, leaf_index) = match parsed {
-        Some(SignatureKind::Stateless) => ("stateless", None, None),
+/// How a coin of ours was spent, from the witness.
+fn spend_of(witness: &Witness) -> Spend {
+    let signature_bytes = witness.nth(0).map_or(0, <[u8]>::len);
+    let (leaf, kind, leaf_depth, leaf_index) = match hashstone::spend_kind(witness) {
+        Some(SignatureKind::Stateless) => ("pqc", "stateless", None, None),
         Some(SignatureKind::Stateful { leaf_height, leaf_index }) => {
-            ("stateful", Some(shrincs::scheme::FXMSS_HEIGHT - leaf_height), Some(leaf_index))
+            ("pqc", "stateful", Some(shrincs::scheme::FXMSS_HEIGHT - leaf_height), Some(leaf_index))
         }
-        // Not readable as SHRINCS: fall back to the size. A stateless
-        // signature is 5,777 bytes, plus its sighash byte.
-        None if leaf == "pqc" && signature_bytes >= shrincs::STATELESS_SIGNATURE_SIZE => ("stateless", None, None),
-        None if leaf == "pqc" => ("stateful", None, None),
-        None => ("other", None, None),
+        None => ("other", "other", None, None),
     };
     Spend { leaf, signature_bytes, kind, leaf_depth, leaf_index }
 }
 
 fn facts(wallet: &Wallet) -> Vec<Facts> {
-    let ours: BTreeSet<OutPoint> = wallet.list_output().map(|o| o.outpoint).collect();
-    wallet
-        .transactions()
+    let graph = wallet.graph.graph();
+    let tip = wallet.chain.tip().block_id();
+    graph
+        .list_canonical_txs(&wallet.chain, tip, CanonicalizationParams::default())
         .map(|entry| {
             let tx: &Transaction = &entry.tx_node.tx;
             let (sent, received) = wallet.sent_and_received(tx);
@@ -328,20 +368,20 @@ fn facts(wallet: &Wallet) -> Vec<Facts> {
                     address: Address::from_script(&out.script_pubkey, Network::Signet)
                         .ok()
                         .map(|a| a.to_string()),
-                    ours: wallet.is_mine(out.script_pubkey.clone()),
+                    ours: out.script_pubkey == wallet.script_pubkey,
                 })
                 .collect();
             let spends = tx
                 .input
                 .iter()
-                .filter(|input| ours.contains(&input.previous_output))
+                .filter(|input| wallet.graph.index.txout(input.previous_output).is_some())
                 .map(|input| spend_of(&input.witness))
                 .collect();
             Facts {
                 txid: entry.tx_node.txid.to_string(),
                 sent: sent.to_sat(),
                 received: received.to_sat(),
-                fee: wallet.calculate_fee(tx).ok().map(Amount::to_sat),
+                fee: graph.calculate_fee(tx).ok().map(Amount::to_sat),
                 height,
                 confirmed_at,
                 first_seen,
@@ -354,37 +394,126 @@ fn facts(wallet: &Wallet) -> Vec<Facts> {
 }
 
 /// The balance as the app counts it: confirmed coins and our own unconfirmed
-/// change; a payment on its way in counts from its first block. BDK's own
-/// "trusted pending" only trusts change on a separate change keychain, and
-/// this wallet has one address for everything, so change is counted here by
-/// whether the transaction that made it spent our coins.
+/// change.
 fn spendable(wallet: &Wallet) -> u64 {
-    let confirmed = wallet.balance().confirmed.to_sat();
-    let change: u64 = wallet
-        .list_unspent()
-        .filter(|o| !o.chain_position.is_confirmed())
-        .filter(|o| {
-            wallet
-                .get_tx(o.outpoint.txid)
-                .map(|tx| wallet.sent_and_received(&tx.tx_node.tx).0 > Amount::ZERO)
-                .unwrap_or(false)
-        })
-        .map(|o| o.txout.value.to_sat())
-        .sum();
-    confirmed + change
+    wallet
+        .unspent()
+        .iter()
+        .filter(|coin| wallet.is_settled(coin))
+        .map(|coin| coin.txout.value.to_sat())
+        .sum()
 }
 
 fn sync_answer(account: &Account, server: &str) -> Result<Value, String> {
     let keys = account.keys()?;
-    let mut wallet = wallet(&keys)?;
+    let mut wallet = Wallet::new(&keys);
     sync(&mut wallet, &client(server))?;
     let store = account.store()?;
     Ok(json!({
-        "address": address(&wallet),
+        "address": wallet.address(),
         "balance": spendable(&wallet),
         "transactions": facts(&wallet),
         "signing": signing_state(&keys, &store)?,
     }))
+}
+
+/// Why a payment could not be built.
+#[derive(Debug, PartialEq)]
+enum Refusal {
+    InsufficientFunds,
+    Dust,
+}
+
+/// An unsigned payment and what it pays.
+struct Payment {
+    tx: Transaction,
+    prevouts: Vec<TxOut>,
+    amount: u64,
+}
+
+/// Builds one payment from `coins`, which are in the order to spend them.
+/// `sats` nil sends them all, less the fee. `signature_size` is the largest
+/// of the next n signatures.
+fn build(
+    coins: &[Coin],
+    change_to: &ScriptBuf,
+    to: &ScriptBuf,
+    sats: Option<u64>,
+    rate: FeeRate,
+    tip: u32,
+    signature_size: impl Fn(usize) -> Result<usize, String>,
+) -> Result<Result<Payment, Refusal>, String> {
+    let dust = |script: &ScriptBuf| script.minimal_non_dust().to_sat();
+    if sats.is_some_and(|sats| sats < dust(to)) {
+        return Ok(Err(Refusal::Dust));
+    }
+    let make = |coins: &[Coin], output: Vec<TxOut>| Transaction {
+        version: Version::TWO,
+        // As Bitcoin Core does: only for the next block, never an older one.
+        lock_time: LockTime::from_height(tip).unwrap_or(LockTime::ZERO),
+        input: coins
+            .iter()
+            .map(|coin| TxIn {
+                previous_output: coin.outpoint,
+                script_sig: ScriptBuf::new(),
+                sequence: Sequence::ENABLE_RBF_NO_LOCKTIME,
+                witness: Witness::new(),
+            })
+            .collect(),
+        output,
+    };
+    let pay = |script: &ScriptBuf, sats: u64| TxOut {
+        value: Amount::from_sat(sats),
+        script_pubkey: script.clone(),
+    };
+    // The frame and the outputs, the two bytes that mark a witness, and the
+    // inputs with their signatures.
+    let fee_of = |count: usize, output: &[TxOut]| -> Result<u64, String> {
+        let bare = make(&[], output.to_vec());
+        let frame = 4 * bare.base_size() as u64 + 2 + if count >= 0xfd { 8 } else { 0 };
+        let inputs = count as u64 * hashstone::input_weight(signature_size(count)?);
+        // By whole vbytes, as nodes count, so it is never a sat under the rate.
+        rate.fee_vb(Weight::from_wu(frame + inputs).to_vbytes_ceil())
+            .map(Amount::to_sat)
+            .ok_or_else(|| "fee rate out of range".into())
+    };
+    let done = |coins: &[Coin], output: Vec<TxOut>, amount: u64| Payment {
+        tx: make(coins, output),
+        prevouts: coins.iter().map(|coin| coin.txout.clone()).collect(),
+        amount,
+    };
+
+    let Some(sats) = sats else {
+        let total: u64 = coins.iter().map(|coin| coin.txout.value.to_sat()).sum();
+        let fee = fee_of(coins.len(), &[pay(to, total)])?;
+        let Some(amount) = total.checked_sub(fee).filter(|_| !coins.is_empty()) else {
+            return Ok(Err(Refusal::InsufficientFunds));
+        };
+        if amount < dust(to) {
+            return Ok(Err(Refusal::InsufficientFunds));
+        }
+        return Ok(Ok(done(coins, vec![pay(to, amount)], amount)));
+    };
+
+    let mut total = 0u64;
+    for count in 1..=coins.len() {
+        total += coins[count - 1].txout.value.to_sat();
+        let alone = vec![pay(to, sats)];
+        let Some(left) = total.checked_sub(sats) else { continue };
+        if left < fee_of(count, &alone)? {
+            continue;
+        }
+        // Change comes back to the same address, unless it is too little to
+        // be worth an output: then it goes to the fee.
+        let mut both = vec![pay(to, sats), pay(change_to, 0)];
+        let change = left.saturating_sub(fee_of(count, &both)?);
+        if change < dust(change_to) {
+            return Ok(Ok(done(&coins[..count], alone, sats)));
+        }
+        both[1].value = Amount::from_sat(change);
+        return Ok(Ok(done(&coins[..count], both, sats)));
+    }
+    Ok(Err(Refusal::InsufficientFunds))
 }
 
 fn plan(
@@ -397,40 +526,34 @@ fn plan(
     avoid: &[String],
 ) -> Result<Value, String> {
     let keys = account.keys()?;
-    let mut wallet = wallet(&keys)?;
+    let mut wallet = Wallet::new(&keys);
     sync(&mut wallet, &client(server))?;
 
     let destination = Address::from_str(to)
         .map_err(|e| format!("address: {e}"))?
         .require_network(Network::Signet)
         .map_err(|_| "wrong network".to_string())?;
-    let signer = ShrincsSigner::new(keys.shrincs_secret.clone(), account.store()?);
+    let store = account.store()?;
 
-    // Payments still on their way in are left alone, as in every felt
-    // wallet: they could yet be replaced or dropped. Our own change is not.
-    let mut left_alone: BTreeSet<OutPoint> = wallet
-        .list_unspent()
-        .filter(|o| !o.chain_position.is_confirmed())
-        .filter(|o| {
-            wallet
-                .get_tx(o.outpoint.txid)
-                .map(|tx| wallet.sent_and_received(&tx.tx_node.tx).0 == Amount::ZERO)
-                .unwrap_or(true)
-        })
-        .map(|o| o.outpoint)
-        .collect();
     // Coins a payment sent moments ago already spends: the server may not
     // list that payment yet, and a second one must not be built from them.
-    left_alone.extend(avoid.iter().filter_map(|text| OutPoint::from_str(text).ok()));
-    let on_its_way: Vec<OutPoint> = left_alone.iter().copied().collect();
-    // The fee allows for the largest signature the payment could need: one
-    // for every coin it could spend, and no more.
-    let inputs = wallet
-        .list_unspent()
-        .filter(|o| !left_alone.contains(&o.outpoint))
-        .count()
-        .max(1);
-    let signature_size = signer.max_next_signature_size(inputs).map_err(|e| e.to_string())?;
+    let left_alone: BTreeSet<OutPoint> = avoid.iter().filter_map(|text| OutPoint::from_str(text).ok()).collect();
+    let mut coins: Vec<Coin> = wallet
+        .unspent()
+        .into_iter()
+        .filter(|coin| wallet.is_settled(coin) && !left_alone.contains(&coin.outpoint))
+        .collect();
+    // Largest coins first, so a payment spends as few coins as it can. Every
+    // coin spent needs its own SHRINCS signature: large, and for a compact
+    // one, a counter used up. It also makes the choice the same at every fee
+    // rate, so the speeds differ by their rate alone.
+    coins.sort_by_key(|coin| (std::cmp::Reverse(coin.txout.value), coin.outpoint));
+    if !all && sats.is_none() {
+        return Err("no amount".into());
+    }
+    let sats = if all { None } else { sats };
+    let to_spk = destination.script_pubkey();
+    let tip = wallet.chain.tip().height();
 
     let mut plans = Vec::new();
     for &rate in rates {
@@ -439,54 +562,25 @@ fn plan(
             continue;
         }
         let fee_rate = FeeRate::from_sat_per_kwu((rate * 250.0).ceil() as u64);
-        // Largest coins first, so a payment spends as few coins as it can.
-        // Every coin spent needs its own SHRINCS signature: large, and for a
-        // compact one, a counter used up. It also makes the choice the same
-        // at every fee rate, so the speeds differ by their rate alone. BDK's
-        // default draws coins partly at random, and one speed could pick
-        // two coins where another picked one, and cost twice as much.
-        let mut builder = wallet.build_tx().coin_selection(LargestFirstCoinSelection);
-        builder
-            .fee_rate(fee_rate)
-            .shrincs_signature_size(signature_size)
-            .unspendable(on_its_way.clone());
-        if all {
-            builder.drain_wallet().drain_to(destination.script_pubkey());
-        } else if let Some(sats) = sats {
-            builder.add_recipient(destination.script_pubkey(), Amount::from_sat(sats));
-        } else {
-            return Err("no amount".into());
-        }
-        match builder.finish() {
-            Ok(psbt) => {
-                let fee = psbt.fee().map_err(|e| e.to_string())?.to_sat();
-                let to_spk = destination.script_pubkey();
-                let amount: u64 = psbt
-                    .unsigned_tx
-                    .output
-                    .iter()
-                    .filter(|o| o.script_pubkey == to_spk)
-                    .map(|o| o.value.to_sat())
-                    .sum();
+        let built = build(&coins, &wallet.script_pubkey, &to_spk, sats, fee_rate, tip, |count| {
+            largest_signature(&keys, &store, count)
+        })?;
+        match built {
+            Ok(payment) => {
+                let mut psbt = Psbt::from_unsigned_tx(payment.tx).map_err(|e| e.to_string())?;
+                for (input, prevout) in psbt.inputs.iter_mut().zip(payment.prevouts) {
+                    input.witness_utxo = Some(prevout);
+                }
                 plans.push(json!({
                     "psbt": psbt.to_string(),
                     "txid": psbt.unsigned_tx.compute_txid().to_string(),
-                    "fee": fee,
-                    "amount": if all { amount } else { sats.unwrap_or(amount) },
+                    "fee": psbt.fee().map_err(|e| e.to_string())?.to_sat(),
+                    "amount": payment.amount,
                     "outputs": psbt.unsigned_tx.output.len(),
                 }));
             }
-            Err(e) => {
-                let text = format!("{e:?}");
-                let error = if text.contains("InsufficientFunds") || text.contains("NoUtxosSelected") {
-                    "insufficient_funds"
-                } else if text.contains("Dust") {
-                    "dust"
-                } else {
-                    "failed"
-                };
-                plans.push(json!({ "error": error, "detail": text }));
-            }
+            Err(Refusal::InsufficientFunds) => plans.push(json!({ "error": "insufficient_funds" })),
+            Err(Refusal::Dust) => plans.push(json!({ "error": "dust" })),
         }
     }
     Ok(json!({ "plans": plans }))
@@ -494,47 +588,43 @@ fn plan(
 
 fn sign_psbt(account: &Account, psbt: &str) -> Result<Value, String> {
     let keys = account.keys()?;
-    let wallet = wallet(&keys)?;
-    let mut psbt = Psbt::from_str(psbt).map_err(|e| format!("psbt: {e}"))?;
-    let store = account.store()?;
-    let first_counter = next_counter(&keys, &store);
-
-    // Store, then sign: the signer records each counter before using it.
-    let mut signer = ShrincsSigner::new(keys.shrincs_secret.clone(), store);
-    let signed = p2mr::sign_pqc(&mut psbt, &mut signer, None, None)
-        .map_err(|e| format!("signing: {e:?}"))?;
-    if signed.is_empty() {
-        return Err("no input of the payment is the wallet's".into());
-    }
-    let kinds: Vec<&str> = signed
+    let psbt = Psbt::from_str(psbt).map_err(|e| format!("psbt: {e}"))?;
+    let ours = hashstone::script_pubkey(&keys.shrincs_public);
+    let prevouts: Vec<TxOut> = psbt
+        .inputs
         .iter()
-        .map(|s| match s.shrincs {
-            Some(SignatureKind::Stateless) => "stateless",
-            Some(_) => "stateful",
-            None => "other",
-        })
-        .collect();
-    let stateful = kinds.iter().filter(|k| **k == "stateful").count() as u64;
-    let counters: Vec<u64> = first_counter
-        .map(|first| (first..first + stateful).collect())
-        .unwrap_or_default();
-    let signature_bytes: Vec<usize> = signed.iter().map(|s| s.size).collect();
-
-    if !wallet.finalize_psbt(&mut psbt).map_err(|e| e.to_string())? {
-        return Err("the payment could not be finalized".into());
-    }
-    // Check every input against the network's rules before it leaves.
-    for index in 0..psbt.inputs.len() {
-        let spend = p2mr::verify_finalized_psbt_input(&psbt, index)
-            .map_err(|e| format!("verify: {e:?}"))?;
-        if spend.leaf.leaf_version() != MrLeafVersion::Pqc {
-            return Err("spent through the wrong leaf".into());
-        }
+        .map(|input| input.witness_utxo.clone().filter(|prevout| prevout.script_pubkey == ours))
+        .collect::<Option<_>>()
+        .ok_or("an input of the payment is not the wallet's")?;
+    if prevouts.is_empty() {
+        return Err("the payment spends nothing".into());
     }
     let fee = psbt.fee().map_err(|e| e.to_string())?.to_sat();
-    let tx = psbt.extract_tx().map_err(|e| e.to_string())?;
+    let mut tx = psbt.unsigned_tx;
+    let mut store = account.store()?;
+    let structure = keys.shrincs_secret.structure();
+
+    let mut counters: Vec<u64> = Vec::new();
+    for index in 0..tx.input.len() {
+        // Store, then sign: the counter is on disk as used before the key is.
+        let counter = store.reserve(&keys.shrincs_public, structure).map_err(|e| e.to_string())?;
+        let witness = hashstone::sign(&tx, index, &prevouts, &keys.shrincs_secret, counter)?;
+        tx.input[index].witness = witness;
+        counters.extend(counter);
+    }
+    // Check every input against the network's rules before it leaves.
+    let kinds = (0..tx.input.len())
+        .map(|index| {
+            Ok(match hashstone::verify(&tx, index, &prevouts, &keys.shrincs_public)? {
+                SignatureKind::Stateless => "stateless",
+                SignatureKind::Stateful { .. } => "stateful",
+            })
+        })
+        .collect::<Result<Vec<&str>, String>>()?;
+    let signature_bytes: Vec<usize> =
+        tx.input.iter().map(|i| i.witness.nth(0).map_or(0, <[u8]>::len)).collect();
+
     let inputs: Vec<String> = tx.input.iter().map(|i| i.previous_output.to_string()).collect();
-    let store = account.store()?;
     Ok(json!({
         "txid": tx.compute_txid().to_string(),
         "inputs": inputs,
@@ -600,43 +690,4 @@ pub unsafe extern "C" fn shrincs_free(answer: *mut c_char) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use bdk_wallet::bitcoin::Witness;
-
-    /// A witness shaped like a P2MR spend through the SHRINCS leaf: a
-    /// signature of the given header and size (plus a sighash byte), a script
-    /// and a control block starting 0xc2.
-    fn witness(signature: Vec<u8>) -> Witness {
-        let mut with_sighash = signature;
-        with_sighash.push(0x00);
-        Witness::from_slice(&[with_sighash, vec![0x51], vec![0xc2, 0x00]])
-    }
-
-    fn stateful(depth: u8, index: u64, len: usize) -> Vec<u8> {
-        let mut s = vec![0u8; len];
-        s[0] = shrincs::scheme::FXMSS_HEIGHT - depth;
-        let size = (depth.min(32) as usize).div_ceil(8);
-        s[17..17 + size].copy_from_slice(&index.to_be_bytes()[8 - size..]);
-        s
-    }
-
-    #[test]
-    fn reads_the_leaf_from_the_signature() {
-        // Compact 1 of 65: one level down, the right-hand leaf, 548 bytes.
-        let first = spend_of(&witness(stateful(1, 1, 548)));
-        assert_eq!((first.kind, first.leaf_depth, first.leaf_index), ("stateful", Some(1), Some(1)));
-        assert_eq!(first.signature_bytes, 549);
-        // Compact 30 of 65: 1,015 bytes.
-        let thirtieth = spend_of(&witness(stateful(30, 1, 1015)));
-        assert_eq!((thirtieth.leaf_depth, thirtieth.leaf_index), (Some(30), Some(1)));
-        // Compact 65 of 65: the left-hand leaf 64 levels down.
-        let last = spend_of(&witness(stateful(64, 0, 1563)));
-        assert_eq!((last.leaf_depth, last.leaf_index), (Some(64), Some(0)));
-        // Stateless: 5,777 bytes.
-        let mut stateless = vec![0u8; shrincs::STATELESS_SIGNATURE_SIZE];
-        stateless[0] = shrincs::scheme::FXMSS_HEIGHT;
-        let spend = spend_of(&witness(stateless));
-        assert_eq!((spend.kind, spend.leaf_depth), ("stateless", None));
-    }
-}
+mod tests;

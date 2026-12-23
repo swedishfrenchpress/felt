@@ -12,9 +12,6 @@ enum ShrincsReceipt {
         if details.spends.contains(where: { $0.leaf == "pqc" }) {
             return ("Signed with", "SHRINCS")
         }
-        if details.spends.contains(where: { $0.leaf == "ecc" }) {
-            return ("Signed with", "P-521")
-        }
         if details.paysShrincsAddress, transaction.type == .incoming {
             return ("Locked by", "SHRINCS")
         }
@@ -46,7 +43,6 @@ enum ShrincsReceipt {
     static func leafName(_ leaf: String) -> String {
         switch leaf {
         case "pqc": "SHRINCS (0xc2)"
-        case "ecc": "P-521 (0xc4)"
         default: leaf
         }
     }

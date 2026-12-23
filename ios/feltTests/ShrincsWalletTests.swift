@@ -73,14 +73,13 @@ final class ShrincsWalletTests: XCTestCase {
         )
     }
 
-    /// The words always bring back the same address. Checked on SHRINCSnet,
-    /// where this address received and spent coins on 2026-12-15.
+    /// The words always bring back the same address, under the rules
+    /// SHRINCSnet has run since its restart on 2026-12-23.
     func testTheWordsMakeTheSameAddress() async throws {
         let account = ShrincsKeys.account(mnemonic: TestWallet.mnemonic)
         let described = try await account.describe()
-        XCTAssertEqual(described.address, "tb1zwqxwmd4mdh8mzercf5zgz9krrmvm6xapdlp3lufxnk9txfez2wsqqkv4ss")
+        XCTAssertEqual(described.address, "tb1zwh0xkyej7ay9rm3lz6ad866xc6rsgd560pzzy4jt0chrjhces4ksymp53v")
         XCTAssertEqual(account.shrincsSeed.count, 48)
-        XCTAssertEqual(account.p521Seed.count, 32)
     }
 
     /// New words have signed nowhere, so their key keeps a counter here.
@@ -115,7 +114,7 @@ final class ShrincsWalletTests: XCTestCase {
             mnemonic: TestWallet.mnemonic, network: .shrincsnet, storage: .inMemory, serverURL: "http://127.0.0.1:1"
         )
         let address = try await engine.receiveAddress()
-        XCTAssertEqual(address.address, "tb1zwqxwmd4mdh8mzercf5zgz9krrmvm6xapdlp3lufxnk9txfez2wsqqkv4ss")
+        XCTAssertEqual(address.address, "tb1zwh0xkyej7ay9rm3lz6ad866xc6rsgd560pzzy4jt0chrjhces4ksymp53v")
         XCTAssertFalse(address.canUseNewAddress)
         let snapshot = try await engine.snapshot()
         XCTAssertEqual(snapshot.shrincs?.address, address.address)
@@ -168,21 +167,40 @@ final class ShrincsWalletTests: XCTestCase {
         XCTAssertEqual(ShrincsReceipt.times(243, over: 111), (2.2).formatted(.number.precision(.fractionLength(1))) + "×")
     }
 
-    /// SHRINCSnet's explorer says which leaf each input was spent through.
+    /// SHRINCSnet's explorer says how each input was spent, and with which keys.
     func testTheLookupReadsSHRINCSnetsAnswer() throws {
-        let summary = #"{"summary":{"txid":"afaa","status":{"confirmed":true,"block_height":4048,"block_time":1797362238},"p2mr":{"outputs":2,"spends":["pqc (0xc2)"]}}}"#
+        let summary = #"{"summary":{"txid":"afaa","status":{"confirmed":true,"block_height":4048,"block_time":1797362238},"hashstone":{"p2mr_outputs":2,"spends":{"p2mr_c2":2},"c2_key_types":["shrincs"]}}}"#
         let envelope: [String: Any] = ["jsonrpc": "2.0", "id": 1, "result": ["content": [["type": "text", "text": summary]]]]
         let reading = try XCTUnwrap(ShrincsnetLookup.read(try JSONSerialization.data(withJSONObject: envelope)))
         XCTAssertEqual(reading.height, 4048)
         XCTAssertTrue(reading.spentThroughSHRINCS)
         XCTAssertEqual(reading.p2mrOutputs, 2)
+        XCTAssertEqual(reading.spends, ["p2mr_c2", "p2mr_c2"])
 
-        let waiting = #"{"summary":{"status":{"confirmed":false},"p2mr":{"outputs":1,"spends":["ecc (0xc4)"]}}}"#
+        let waiting = #"{"summary":{"status":{"confirmed":false},"hashstone":{"p2mr_outputs":1,"spends":{"p2mr_c2":1},"c2_key_types":["p521"]}}}"#
         let other: [String: Any] = ["result": ["content": [["type": "text", "text": waiting]]]]
         let unconfirmed = try XCTUnwrap(ShrincsnetLookup.read(try JSONSerialization.data(withJSONObject: other)))
         XCTAssertNil(unconfirmed.height)
         XCTAssertFalse(unconfirmed.spentThroughSHRINCS)
         XCTAssertNil(ShrincsnetLookup.read(Data("nonsense".utf8)))
+    }
+
+    /// A payment in, as the explorer reads it: nothing of ours was spent.
+    func testTheLookupReadsAPaymentIn() throws {
+        let summary = #"{"summary":{"status":{"confirmed":false},"hashstone":{"p2mr_outputs":1,"spends":{},"c2_key_types":[]}}}"#
+        let envelope: [String: Any] = ["result": ["content": [["type": "text", "text": summary]]]]
+        let reading = try XCTUnwrap(ShrincsnetLookup.read(try JSONSerialization.data(withJSONObject: envelope)))
+        XCTAssertEqual(reading.p2mrOutputs, 1)
+        XCTAssertEqual(reading.spends, [])
+        XCTAssertFalse(reading.spentThroughSHRINCS)
+    }
+
+    /// An answer whose reading is missing or renamed is no reading. It must
+    /// not count as zero outputs, which the receipt would show as a failure.
+    func testAnAnswerWithoutAReadingIsNotAFailedPayment() throws {
+        let summary = #"{"summary":{"status":{"confirmed":true,"block_height":247},"renamed":{"p2mr_outputs":1}}}"#
+        let envelope: [String: Any] = ["result": ["content": [["type": "text", "text": summary]]]]
+        XCTAssertNil(ShrincsnetLookup.read(try JSONSerialization.data(withJSONObject: envelope)))
     }
 
     func testTheBroadcasterReadsTheNodesAnswers() {
@@ -235,10 +253,10 @@ final class ShrincsWalletTests: XCTestCase {
     func testReadingsInABlockAreKeptUntilTheWalletGoes() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("readings-\(UUID()).json")
         let store = ShrincsnetReadingStore(url: url)
-        let waiting = ShrincsnetReading(height: nil, blockTime: nil, spends: [], p2mrOutputs: 1)
+        let waiting = ShrincsnetReading(height: nil, blockTime: nil, spends: [], keyTypes: [], p2mrOutputs: 1)
         store.keep(waiting, txid: "a")
         XCTAssertNil(store.reading(txid: "a"), "a reading before its block can still change")
-        let final = ShrincsnetReading(height: 4_048, blockTime: Date(timeIntervalSince1970: 1_800_000_000), spends: ["pqc (0xc2)"], p2mrOutputs: 2)
+        let final = ShrincsnetReading(height: 4_048, blockTime: Date(timeIntervalSince1970: 1_800_000_000), spends: ["p2mr_c2"], keyTypes: ["shrincs"], p2mrOutputs: 2)
         store.keep(final, txid: "b")
         XCTAssertEqual(ShrincsnetReadingStore(url: url).reading(txid: "b")?.reading, final, "kept across launches")
         store.forget()
@@ -373,7 +391,7 @@ final class ShrincsWalletTests: XCTestCase {
             mnemonic: TestWallet.mnemonic, network: .shrincsnet, storage: .inMemory, serverURL: "http://127.0.0.1:1"
         )
         let results = await engine.prepare(
-            address: "tb1zwqxwmd4mdh8mzercf5zgz9krrmvm6xapdlp3lufxnk9txfez2wsqqkv4ss",
+            address: "tb1zwh0xkyej7ay9rm3lz6ad866xc6rsgd560pzzy4jt0chrjhces4ksymp53v",
             amount: .exact(1_000), rates: FeeRates(fast: 3, normal: 2, slow: 1)
         )
         XCTAssertEqual(results.count, FeeSpeed.allCases.count)
@@ -387,12 +405,12 @@ final class ShrincsWalletTests: XCTestCase {
     /// Only a reading that can no longer change is kept: in a block, and,
     /// for a payment out, with its spend read.
     func testOnlyAReadingThatCannotChangeIsFinal() {
-        let unread = ShrincsnetReading(height: 4_048, blockTime: nil, spends: [], p2mrOutputs: 1)
+        let unread = ShrincsnetReading(height: 4_048, blockTime: nil, spends: [], keyTypes: [], p2mrOutputs: 1)
         XCTAssertFalse(unread.isFinal(outgoing: true), "in a block, but the explorer has not read its spend yet")
         XCTAssertTrue(unread.isFinal(outgoing: false))
-        let waiting = ShrincsnetReading(height: nil, blockTime: nil, spends: ["pqc (0xc2)"], p2mrOutputs: 1)
+        let waiting = ShrincsnetReading(height: nil, blockTime: nil, spends: ["p2mr_c2"], keyTypes: ["shrincs"], p2mrOutputs: 1)
         XCTAssertFalse(waiting.isFinal(outgoing: true), "read, but not in a block")
-        let read = ShrincsnetReading(height: 4_048, blockTime: nil, spends: ["pqc (0xc2)"], p2mrOutputs: 1)
+        let read = ShrincsnetReading(height: 4_048, blockTime: nil, spends: ["p2mr_c2"], keyTypes: ["shrincs"], p2mrOutputs: 1)
         XCTAssertTrue(read.isFinal(outgoing: true))
     }
 
