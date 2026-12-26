@@ -108,11 +108,26 @@ internal const val COPIED_ADDRESS_MESSAGE = "Copied Bitcoin address"
 private const val COPIED_LABEL_MS = 1_500L
 
 /**
- * How long before the tab opened a payment on SHRINCSnet's reused address
- * may have been first seen and still be new: a sync's clock and the phone's
- * can be a little apart.
+ * How long before the tab opened a payment on SHRINCSnet's reused address,
+ * one the wallet had not heard of, may be dated and still be new: a sync's
+ * clock and the phone's can be a little apart.
  */
 private const val REUSED_ADDRESS_SLACK_MS = 30_000L
+
+/**
+ * One opening of the tab, for a wallet that keeps one address: when it
+ * opened, and the payments the wallet already knew of.
+ */
+internal data class ReceiveVisit(val openedAtMillis: Long, val knownPayments: Set<String>)
+
+/**
+ * The payments that are new to the person looking: ones the wallet did not
+ * know of when the tab opened. Their date is looked at as well, so a history
+ * that loads late is not taken for new payments.
+ */
+internal fun List<WalletTransaction>.newSince(visit: ReceiveVisit): List<WalletTransaction> = filter {
+    it.id !in visit.knownPayments && it.dateEpochMillis >= visit.openedAtMillis - REUSED_ADDRESS_SLACK_MS
+}
 
 /** As long as a native SegWit address, which is what the wallet hands out. */
 private val ADDRESS_PLACEHOLDER = "0".repeat(42)
@@ -181,10 +196,12 @@ fun ReceiveScreen(
     // payment to the shown address is always new. SHRINCSnet's wallet keeps
     // one address, so there only a payment that arrives while Receive is
     // open takes the screen; earlier ones are in History.
-    val openedAtMillis = remember { System.currentTimeMillis() }
+    val visit = remember {
+        ReceiveVisit(System.currentTimeMillis(), walletState.transactions.mapTo(HashSet()) { it.id })
+    }
     val newPayments: (List<WalletTransaction>) -> List<WalletTransaction> = { transactions ->
         if (walletState.network == BitcoinNetwork.Shrincsnet) {
-            transactions.filter { it.dateEpochMillis >= openedAtMillis - REUSED_ADDRESS_SLACK_MS }
+            transactions.newSince(visit)
         } else {
             transactions
         }

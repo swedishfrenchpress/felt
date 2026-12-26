@@ -60,4 +60,28 @@ class ReceivedPaymentTest {
         val own = transaction(shown, TransactionStatus.Pending, TransactionType.Outgoing, selfTransfer = true)
         assertEquals(OnchainDepositStatus.Pending(10_000), receivedPayment(listOf(own), shown))
     }
+
+    /**
+     * SHRINCSnet's wallet keeps one address. A payment the wallet knew of when
+     * the tab opened never takes the code's place, however lately it came: not
+     * after Done, and not again when its block lands.
+     */
+    @Test
+    fun onAReusedAddressOnlyAPaymentThatArrivesDuringTheVisitIsNew() {
+        val opened = 1_000_000L
+        val pending = transaction(shown, TransactionStatus.Pending).copy(id = "faucet", dateEpochMillis = opened - 5_000)
+
+        val whileOpen = ReceiveVisit(opened, emptySet())
+        assertEquals(listOf(pending), listOf(pending).newSince(whileOpen))
+
+        val reopened = ReceiveVisit(opened, setOf("faucet"))
+        assertEquals(emptyList<WalletTransaction>(), listOf(pending).newSince(reopened))
+        val landed = pending.copy(status = TransactionStatus.Completed, dateEpochMillis = opened + 60_000)
+        assertEquals(emptyList<WalletTransaction>(), listOf(landed).newSince(reopened))
+
+        // A second payment is still new, and a history that loads late is not.
+        val second = pending.copy(id = "second", dateEpochMillis = opened + 10_000)
+        val old = pending.copy(id = "old", dateEpochMillis = opened - 3_600_000)
+        assertEquals(listOf(second), listOf(second, landed, old).newSince(reopened))
+    }
 }

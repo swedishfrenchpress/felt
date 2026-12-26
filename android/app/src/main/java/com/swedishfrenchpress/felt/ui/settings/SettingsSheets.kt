@@ -101,7 +101,9 @@ import kotlinx.coroutines.launch
 // SettingsSheets.swift). Each is built like felt's other sheets: the grabber,
 // a centred title, a swipe down or back to close, and no close or Done
 // button. A switch saves when it is flipped, and a choice applies when it is
-// tapped, with the sheet left open so the change can be seen.
+// tapped, with the sheet left open so the change can be seen. Network is the
+// exception: the choice is the whole of that setting, so the sheet closes on
+// it.
 
 /**
  * The grabber, a centred title and the content. When a row comes or goes

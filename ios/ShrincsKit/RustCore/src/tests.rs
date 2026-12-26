@@ -1,6 +1,7 @@
 use super::*;
-use bdk_wallet::bitcoin::hashes::Hash;
-use bdk_wallet::bitcoin::Txid;
+use bdk_wallet::bitcoin::BlockHash;
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
 
 fn account(name: &str) -> Account {
     let dir = std::env::temp_dir().join(format!("shrincs-core-{name}-{}", std::process::id()));
@@ -146,4 +147,149 @@ fn payments_spend_the_fewest_coins_and_never_make_dust() {
 fn another_leaf_is_not_read_as_shrincs() {
     let witness = Witness::from_slice(&[vec![0u8; 549], vec![0x51], vec![0xc3]]);
     assert_eq!((spend_of(&witness).leaf, spend_of(&witness).signature_bytes), ("other", 549));
+}
+
+/// SHRINCSnet's explorer as felt meets it, for one address: `history`, newest
+/// first, ten to a page. The next page is asked for by the last payment of the
+/// one before, and one it does not have gets the first page again. `forgets`
+/// is a payment it does not have the first few times it is asked for.
+fn explorer(history: Vec<(Transaction, u32)>, mut forgets: Option<(Txid, u8)>) -> String {
+    fn block(height: u32) -> BlockHash {
+        match height {
+            0 => genesis_block(Network::Signet).block_hash(),
+            _ => BlockHash::from_byte_array([height as u8; 32]),
+        }
+    }
+    let outputs: std::collections::HashMap<OutPoint, TxOut> = history
+        .iter()
+        .flat_map(|(tx, _)| {
+            let txid = tx.compute_txid();
+            tx.output.iter().enumerate().map(move |(n, o)| (OutPoint::new(txid, n as u32), o.clone()))
+        })
+        .collect();
+    let output = |o: &TxOut| json!({"value": o.value.to_sat(), "scriptpubkey": o.script_pubkey.to_hex_string()});
+    let listed: Vec<(String, Value)> = history
+        .iter()
+        .map(|(tx, height)| {
+            let txid = tx.compute_txid().to_string();
+            let vin: Vec<Value> = tx
+                .input
+                .iter()
+                .map(|i| json!({
+                    "txid": i.previous_output.txid.to_string(), "vout": i.previous_output.vout,
+                    "prevout": outputs.get(&i.previous_output).map(output),
+                    "scriptsig": "", "sequence": i.sequence.0, "is_coinbase": false,
+                }))
+                .collect();
+            let row = json!({
+                "txid": txid, "version": 2, "locktime": 0, "vin": vin,
+                "vout": tx.output.iter().map(output).collect::<Vec<_>>(),
+                "size": 100, "weight": 400, "fee": 0,
+                "status": {"confirmed": true, "block_height": height,
+                           "block_hash": block(*height).to_string(), "block_time": 1_797_000_000 + height},
+            });
+            (txid, row)
+        })
+        .collect();
+    let blocks: Vec<Value> = (90..=100u32)
+        .rev()
+        .map(|height| json!({
+            "id": block(height).to_string(), "height": height, "version": 1, "timestamp": 0, "tx_count": 1,
+            "size": 1, "weight": 4, "merkle_root": "00".repeat(32), "previousblockhash": null,
+            "mediantime": 0, "nonce": 0, "bits": 0, "difficulty": 1.0,
+        }))
+        .collect();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut lines = BufReader::new(stream.try_clone().unwrap()).lines().map_while(Result::ok);
+            let request = lines.next().unwrap_or_default();
+            lines.take_while(|line| !line.is_empty()).for_each(drop);
+            let path = request.split(' ').nth(1).unwrap_or_default().to_string();
+            let mut page = |after: Option<&str>| {
+                let mut has = |after: &&str| match &mut forgets {
+                    Some((gone, times)) if *times > 0 && gone.to_string() == **after => {
+                        *times -= 1;
+                        false
+                    }
+                    _ => true,
+                };
+                let start = after
+                    .filter(&mut has)
+                    .and_then(|after| listed.iter().position(|(txid, _)| txid == after))
+                    .map_or(0, |n| n + 1);
+                json!(listed.iter().skip(start).take(10).map(|(_, row)| row).collect::<Vec<_>>()).to_string()
+            };
+            let body = if path == "/blocks" {
+                json!(blocks).to_string()
+            } else if let Some(height) = path.strip_prefix("/block-height/") {
+                block(height.parse().unwrap()).to_string()
+            } else if let Some((asked, after)) = path.split_once("/txs?after_txid=") {
+                assert!(asked.starts_with("/scripthash/"), "asked for {path}");
+                page(Some(after))
+            } else {
+                assert!(path.starts_with("/scripthash/") && path.ends_with("/txs"), "asked for {path}");
+                page(None)
+            };
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            let _ = stream.write_all((head + &body).as_bytes());
+        }
+    });
+    url
+}
+
+/// `count` payments in of 1,000 sat, one to a block, then one that spends the
+/// first of them and pays 400 back. Newest first.
+fn history(count: u8, ours: &ScriptBuf) -> Vec<(Transaction, u32)> {
+    let payment = |from: OutPoint, sats: u64| Transaction {
+        version: Version::TWO,
+        lock_time: LockTime::ZERO,
+        input: vec![TxIn { previous_output: from, sequence: Sequence::MAX, ..Default::default() }],
+        output: vec![TxOut { value: Amount::from_sat(sats), script_pubkey: ours.clone() }],
+    };
+    let mut all: Vec<_> = (1..=count)
+        .map(|n| (payment(OutPoint::new(Txid::from_byte_array([n; 32]), 0), 1_000), n as u32))
+        .collect();
+    if all.is_empty() {
+        return all;
+    }
+    let first = OutPoint::new(all[0].0.compute_txid(), 0);
+    all.push((payment(first, 400), 101));
+    all.reverse();
+    all
+}
+
+/// The explorer's pages hold ten payments. The newest payment here spends the
+/// oldest coin, and its block is one the list of newest blocks does not reach.
+#[test]
+fn a_long_history_is_read_to_its_end() {
+    let account = account("history");
+    let ours = hashstone::script_pubkey(&account.keys().unwrap().shrincs_public);
+    // One page, exactly one page, one over, and several.
+    for count in [0u8, 1, 9, 10, 19, 33] {
+        let answer = sync_answer(&account, &explorer(history(count, &ours), None)).unwrap();
+        if count == 0 {
+            assert_eq!((answer["balance"].as_u64(), answer["transactions"].as_array().unwrap().len()), (Some(0), 0));
+            continue;
+        }
+        let rows = answer["transactions"].as_array().unwrap();
+        assert_eq!(rows.len(), count as usize + 1);
+        assert!(rows.iter().all(|row| row["height"].is_u64()), "every payment is in its block");
+        assert_eq!(answer["balance"], (count as u64 - 1) * 1_000 + 400, "{count} payments in");
+    }
+}
+
+/// A page that starts over means the history moved. It is read again, and one
+/// that keeps moving is an error: better no answer than a wrong balance.
+#[test]
+fn a_history_that_moves_while_it_is_read_is_read_again() {
+    let account = account("moves");
+    let ours = hashstone::script_pubkey(&account.keys().unwrap().shrincs_public);
+    let history = history(19, &ours);
+    let gone = history[9].0.compute_txid();
+    let answer = sync_answer(&account, &explorer(history.clone(), Some((gone, 2)))).unwrap();
+    assert_eq!((answer["balance"].as_u64(), answer["transactions"].as_array().unwrap().len()), (Some(18_400), 20));
+    assert!(sync_answer(&account, &explorer(history, Some((gone, 3)))).is_err());
 }
