@@ -506,9 +506,10 @@ Regtest opens on Bitcoin in a build that does not offer it.
 
 SHRINCSnet is offered in every build, TestFlight included: felt is a wallet
 for developers and the curious, and SHRINCSnet is there to be tried. It is a
-custom signet run by a third party, with post-quantum soft-fork proposals live
-(P2MR outputs checked with SHRINCS signatures). Its consensus code is
-unreviewed and the chain may be reset; its coins are test coins. It shares Signet's first block and address
+custom signet run by a third party, with a post-quantum soft-fork proposal live
+(Hashstone: P2MR outputs, and leaves checked with SHRINCS signatures). Its
+consensus code is unreviewed and the chain may be reset, as it was on
+2026-12-23; its coins are test coins. It shares Signet's first block and address
 spelling, but has its own store, its own server
 (`https://mempool.shrincsnet.com/api`, with no backup) and its own explorer.
 That server is the only one: the Server row is hidden in Settings, and a
@@ -526,11 +527,18 @@ no `/fee-estimates`, under Signet's fee ceiling.
 
 **SHRINCS on SHRINCSnet (exploratory).** On SHRINCSnet the wallet's coins
 are locked by SHRINCS. Its one address is a Pay-to-Merkle-Root address
-(`tb1z`) with two leaves, a SHRINCS key (leaf version 0xc2) and a P-521 key
-(0xc4), the Delving design, and Receive, the faucet, Send, Home and History
+(`tb1z`) with one leaf, `<SHRINCS key> OP_CHECKSIG` under leaf version 0xc2,
+as Hashstone defines them, and Receive, the faucet, Send, Home and History
 use it like any wallet's address. Payments are ordinary payments: "Bitcoin
 received" and "Bitcoin sent", with no separate account or balance. felt signs
-every spend through the SHRINCS leaf.
+every spend with that key; there is no other.
+- **The restart of 2026-12-23.** SHRINCSnet began a new chain that day to run
+  Hashstone, and every coin and payment of the old one is gone. The same
+  words now give another address, because the leaf is built differently, so
+  the wallet starts empty. The key and its counter are the same ones: a
+  compact signature used on the old chain stays used. An address from before
+  is not safe on the new chain and must not be paid. The P-521 key it also carried is dropped, since felt
+  never signed with it.
 - The receipt names SHRINCS in one row: "Signed with: SHRINCS" on a payment
   out, "Locked by: SHRINCS" on a payment in.
 - Under the rows, **Checked by SHRINCSnet**, on the rail accordion Espresso's
@@ -539,7 +547,7 @@ every spend through the SHRINCS leaf.
   against SHRINCSnet's rules before it sends; its line names the signature,
   compact or stateless), in a SHRINCSnet block (its line is the block), and
   read by SHRINCSnet's explorer (its MCP server's `get_transaction`: spent
-  through the SHRINCS leaf, or paid to a P2MR address), which lights once it
+  with a SHRINCS key, or paid to a P2MR address), which lights once it
   passes. Every step is stamped by the clock, as Espresso's are: when it was
   sent, its block's time, and when the explorer read it. Its lines carry no
   maker's mark. It folds to one line once the payment is in a block and
@@ -568,12 +576,12 @@ every spend through the SHRINCS leaf.
   signature's own header on chain, so it is exact for payments signed
   anywhere; the counter this phone kept is the fallback.
 - Then **Statistics for nerds**, folded: the payment (transaction ID, block,
-  inputs, outputs, fee rate), the lock (Pay-to-Merkle-Root, the address, leaf
-  0xc2 SHRINCS and leaf 0xc4 P-521, and the Tripwire), the signature (kind,
+  inputs, outputs, fee rate), the lock (Pay-to-Merkle-Root, the address and
+  leaf 0xc2 SHRINCS), the signature (kind,
   size, leaf, which of the 65 compact signatures and where its leaf is, how
   many are left), its footprint beside a Taproot payment with the same inputs
   and outputs, and SHRINCSnet's reading as its explorer names it; links to
-  the draft BIP 363, the Delving design and SHRINCSnet, and a copy of it all
+  the draft BIP 363, Hashstone and SHRINCSnet, and a copy of it all
   as JSON. Then the link to SHRINCSnet's explorer. SHRINCSnet receipts have
   no Details for nerds switch.
 - The wallet has one address, as SHRINCSnet's own wallet does, so Receive's
@@ -596,9 +604,9 @@ every spend through the SHRINCS leaf.
 - Signet refuses a SHRINCSnet address (`tb1z`) as being for SHRINCSnet. The
   two networks spell their addresses alike, but only SHRINCSnet knows
   Pay-to-Merkle-Root, and on Signet nothing would guard coins sent to one.
-- The keys come from the wallet's words through HKDF-SHA256 (salt
-  `felt shrincsnet account v1`, info `shrincs` for 48 bytes and `p521` for
-  32), so the words bring the coins back.
+- The key comes from the wallet's words through HKDF-SHA256 (salt
+  `felt shrincsnet account v1`, info `shrincs`, 48 bytes), so the words bring
+  the coins back.
 - The SHRINCS key's counter of compact (stateful) signatures, 65 in all, lives
   in Application Support's `shrincs-state`, kept out of backups, and is
   written before each signature. It is started only when the app makes new
@@ -613,9 +621,14 @@ every spend through the SHRINCS leaf.
   in every build, since every build offers SHRINCSnet.
 - Ordinary coins a wallet got on SHRINCSnet before this (to `tb1q`
   addresses) are not shown or spent.
-- The engine is `ios/ShrincsKit`: Rust on SHRINCSnet's fork of BDK
-  (`bdk_shrincs`), built with `ShrincsKit/build-xcframework.sh` before the
-  app builds. On SHRINCSnet, `WalletEngine` hands every call to it in BDK's
+- An answer from the explorer without the reading felt knows is treated as no
+  reading, with Look again, never as a payment that did not pass.
+- The engine is `ios/ShrincsKit`: Rust on BDK, with SHRINCS signatures and
+  their counter files from SHRINCSnet's fork of it (`bdk_shrincs`). The
+  fork's own P2MR code follows the network's earlier rules, so the address,
+  the signature message and the check before sending are felt's, in
+  `RustCore/src/hashstone.rs`. It is built with
+  `ShrincsKit/build-xcframework.sh` before the app builds. On SHRINCSnet, `WalletEngine` hands every call to it in BDK's
   place. The library is sealed when it is built: it carries its own copies
   of code BDK's library carries too, and only the two functions Swift calls
   can be seen from outside it, so the wallet's own BDK never runs code built

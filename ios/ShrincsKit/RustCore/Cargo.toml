@@ -10,8 +10,9 @@ name = "shrincs_core"
 # Android (built by the Android app with cargo-ndk), rlib for the tests.
 crate-type = ["staticlib", "cdylib", "rlib"]
 
-# SHRINCSnet's fork of bdk_wallet: Pay-to-Merkle-Root outputs, SHRINCS and
-# P-521 signers. Pinned to the commit that follows SHRINCS BIP 0.2.0.
+# SHRINCSnet's fork of bdk_wallet, for its SHRINCS signatures and the files
+# that count them. Its Pay-to-Merkle-Root code follows the network's earlier
+# rules and is not used: src/hashstone.rs has the current ones.
 [dependencies]
 bdk_wallet = { git = "https://github.com/shrincsnet/bdk-dev", rev = "6c7e049a3416cc3ff1b635511419d62daefa0aec" }
 bdk_esplora = { version = "0.22.1", default-features = false, features = ["std", "blocking-https-rustls"] }
@@ -23,8 +24,7 @@ rand = "0.8"
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
 
-# The P2MR descriptors (`mr()`, leaf versions 0xc2 and 0xc4) live in a fork of
-# rust-miniscript 12.x. The patch applies to the whole graph so bdk_chain and
+# The fork of bdk_wallet is written against a fork of rust-miniscript 12.x. The patch applies to the whole graph so bdk_chain and
 # bdk_wallet see the same types.
 [patch.crates-io]
 miniscript = { git = "https://github.com/shrincsnet/rust-miniscript-dev", rev = "5365f5e14b8cd98ed564e226441faf93ed03565c" }

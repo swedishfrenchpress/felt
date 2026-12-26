@@ -3,14 +3,15 @@ import Foundation
 import ShrincsKit
 
 /// The keys of the wallet on SHRINCSnet, where its coins are locked by
-/// SHRINCS: one Pay-to-Merkle-Root address with a SHRINCS leaf and a P-521
-/// leaf. The keys come from the wallet's words, so the words bring it back.
+/// SHRINCS: one Pay-to-Merkle-Root address with one leaf, a SHRINCS key. The
+/// key comes from the wallet's words, so the words bring it back.
 /// The SHRINCS counter does not: it lives on this phone only, and only for
 /// words this app made. Words restored here sign the long stateless way,
 /// which is always safe.
 enum ShrincsKeys {
-    /// The keys, from the wallet's words. Version 1; never change it, or the
-    /// words stop bringing the coins back.
+    /// The key, from the wallet's words. Version 1; never change it, or the
+    /// words stop bringing the coins back. It is also the key's counter's
+    /// name, so a change would lose count of the signatures already made.
     static func account(mnemonic: String) -> ShrincsAccount {
         func derive(_ info: String, count: Int) -> Data {
             HKDF<SHA256>.deriveKey(
@@ -22,7 +23,6 @@ enum ShrincsKeys {
         }
         return ShrincsAccount(
             shrincsSeed: derive("shrincs", count: 48),
-            p521Seed: derive("p521", count: 32),
             stateDirectory: stateDirectory
         )
     }

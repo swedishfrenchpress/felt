@@ -68,7 +68,7 @@ struct ShrincsnetNerdStats: View {
 
     private static let sources: [(title: String, url: URL)] = [
         ("SHRINCS, draft BIP 363", URL(string: "https://github.com/bitcoin/bips/pull/2407")!),
-        ("The Delving Bitcoin design", URL(string: "https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338")!),
+        ("Hashstone, the network's rules", URL(string: "https://hashstone.org/")!),
         ("SHRINCSnet", URL(string: "https://shrincsnet.com")!),
     ]
 
@@ -99,11 +99,10 @@ struct ShrincsnetNerdStats: View {
             lock.append(StatRow(label: "Address", value: address, isCode: true))
         }
         lock.append(StatRow(label: "Leaf 0xc2", value: "SHRINCS"))
-        lock.append(StatRow(label: "Leaf 0xc4", value: "P-521"))
         result.append(StatGroup(
             title: "The lock",
             rows: lock,
-            note: "Coins at this address can be spent through either leaf. felt signs through the SHRINCS leaf. The P-521 leaf stays spendable until SHRINCSnet's Tripwire turns it off, once P-521 is shown to be broken."
+            note: "Coins at this address can be spent only with a SHRINCS signature. There is no other key. These are the rules SHRINCSnet took up when it restarted on December 23, 2026; they are a draft and may change."
         ))
 
         if isOutgoing {
@@ -158,6 +157,9 @@ struct ShrincsnetNerdStats: View {
                                         value: spend, isCode: true))
                 }
             }
+            if !reading.keyTypes.isEmpty {
+                read.append(StatRow(label: "Keys", value: reading.keyTypes.joined(separator: ", "), isCode: true))
+            }
             read.append(StatRow(label: "P2MR outputs", value: reading.p2mrOutputs.formatted()))
             read.append(StatRow(label: "Read with", value: "get_transaction", isCode: true))
             read.append(StatRow(label: "Address", value: ShrincsnetBroadcaster.endpoint.absoluteString, isCode: true))
@@ -196,6 +198,7 @@ struct ShrincsnetNerdStats: View {
         struct Reading: Encodable {
             let height: UInt32?
             let spends: [String]
+            let keyTypes: [String]
             let p2mrOutputs: Int
         }
         struct Entries: Encodable {
@@ -216,7 +219,7 @@ struct ShrincsnetNerdStats: View {
             spends: details.spends,
             counters: details.counters,
             paysShrincsAddress: details.paysShrincsAddress,
-            shrincsnet: reading.map { Reading(height: $0.height, spends: $0.spends, p2mrOutputs: $0.p2mrOutputs) }
+            shrincsnet: reading.map { Reading(height: $0.height, spends: $0.spends, keyTypes: $0.keyTypes, p2mrOutputs: $0.p2mrOutputs) }
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

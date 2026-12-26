@@ -1,10 +1,10 @@
 import CShrincsCore
 import Foundation
 
-/// felt's wallet on SHRINCSnet: one Pay-to-Merkle-Root address with a
-/// SHRINCS leaf and a P-521 leaf, spent through the SHRINCS leaf.
+/// felt's wallet on SHRINCSnet: one Pay-to-Merkle-Root address locked by a
+/// SHRINCS key, under the network's Hashstone rules.
 ///
-/// It is its two key seeds and the directory where the SHRINCS signing
+/// It is its key's seed and the directory where the SHRINCS signing
 /// counter lives. Every call blocks in Rust, and the two that ask the server
 /// block for as long as it takes to answer. The `async` calls run on a queue
 /// of their own, never on Swift's shared threads, which are few and must not
@@ -13,16 +13,13 @@ import Foundation
 public struct ShrincsAccount: Sendable {
     /// 48 bytes: the SHRINCS key's seed.
     public let shrincsSeed: Data
-    /// 32 bytes: the P-521 key's seed.
-    public let p521Seed: Data
     /// Where the signing counter lives. Device only: never backed up, copied
     /// or restored, or the same one-time key could sign twice.
     public let stateDirectory: URL
 
-    public init(shrincsSeed: Data, p521Seed: Data, stateDirectory: URL) {
-        precondition(shrincsSeed.count == 48 && p521Seed.count == 32)
+    public init(shrincsSeed: Data, stateDirectory: URL) {
+        precondition(shrincsSeed.count == 48)
         self.shrincsSeed = shrincsSeed
-        self.p521Seed = p521Seed
         self.stateDirectory = stateDirectory
     }
 
@@ -106,7 +103,6 @@ public struct ShrincsAccount: Sendable {
     private func request(_ fields: [String: Any]) throws -> String {
         var request = fields
         request["shrincs_seed"] = shrincsSeed.hex
-        request["p521_seed"] = p521Seed.hex
         request["state_dir"] = stateDirectory.path
         let body = try JSONSerialization.data(withJSONObject: request)
         guard let text = String(data: body, encoding: .utf8) else { throw ShrincsError("request") }
@@ -177,9 +173,9 @@ public struct ShrincsOutput: Decodable, Equatable, Sendable {
 
 /// How one of the wallet's coins was spent, read from the witness.
 public struct ShrincsSpend: Codable, Equatable, Sendable {
-    /// "pqc" (the SHRINCS leaf, 0xc2), "ecc" (the P-521 leaf, 0xc4), or "other".
+    /// "pqc" (a SHRINCS key's leaf, 0xc2) or "other".
     public let leaf: String
-    /// The signature, with its sighash byte.
+    /// The signature, with its sighash byte if it has one.
     public let signatureBytes: Int
     /// "stateful" or "stateless".
     public let kind: String

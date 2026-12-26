@@ -9,7 +9,7 @@ import UIKit
 /// The steps: for a payment out, the signature checked on this phone before it
 /// left; the payment in a SHRINCSnet block, which means the network's nodes
 /// checked its SHRINCS signature as a rule of the chain; and SHRINCSnet's
-/// explorer reading, with its own code, which leaf it was spent through.
+/// explorer reading, with its own code, that it was spent with SHRINCS.
 /// While it is under way the card is open, and it is under way until the
 /// payment is in a block: a payment the explorer has read but no block holds
 /// yet has not been through the check the card is named for. Once it is in a
@@ -263,13 +263,13 @@ struct ShrincsnetCheckSection: View {
                 if reading.spentThroughSHRINCS {
                     step.mark = .done
                     step.lights = true
-                    step.line = "Spent through the SHRINCS leaf"
+                    step.line = "Spent with a SHRINCS key"
                 } else if reading.spends.isEmpty {
                     step.mark = .running
                     step.line = "No P2MR spend read yet"
                 } else {
                     step.mark = .failed
-                    step.line = "Read as \(reading.spends.joined(separator: ", "))"
+                    step.line = "Read as \((reading.spends + reading.keyTypes).joined(separator: ", "))"
                 }
             } else if reading.p2mrOutputs > 0 {
                 step.mark = .done
@@ -284,7 +284,7 @@ struct ShrincsnetCheckSection: View {
             step.line = "Reading SHRINCSnet's explorer"
         } else if unreachable {
             step.mark = .running
-            step.line = "Couldn't reach SHRINCSnet"
+            step.line = "Couldn't get SHRINCSnet's reading"
             step.action = RailStep.Action(title: "Look again", identifier: "shrincsnet-look-again", isBusy: isLooking) {
                 Task { await look() }
             }
@@ -308,7 +308,7 @@ struct ShrincsnetCheckSection: View {
         let step = readingStep
         guard step.mark == .done else { return step.line }
         let block = (reading?.height ?? transaction.confirmedHeight).map { ", block \($0.formatted())" } ?? ""
-        return (isOutgoing ? "Spent through the SHRINCS leaf" : "Paid to a P2MR address") + block
+        return (isOutgoing ? "Spent with a SHRINCS key" : "Paid to a P2MR address") + block
     }
 }
 

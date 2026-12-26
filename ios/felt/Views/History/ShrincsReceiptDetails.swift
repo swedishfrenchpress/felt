@@ -12,9 +12,6 @@ enum ShrincsReceipt {
         if details.spends.contains(where: { $0.leaf == "pqc" }) {
             return ("Signed with", "SHRINCS")
         }
-        if details.spends.contains(where: { $0.leaf == "ecc" }) {
-            return ("Signed with", "P-521")
-        }
         if details.paysShrincsAddress, transaction.type == .incoming {
             return ("Locked by", "SHRINCS")
         }
@@ -24,7 +21,11 @@ enum ShrincsReceipt {
     /// The size of an ordinary Taproot key-path payment with the same inputs
     /// and outputs: 10.5 vB of frame, 57.5 for each input, 43 for each output.
     static func taprootSize(inputs: Int, outputs: Int) -> Int {
-        Int((10.5 + 57.5 * Double(max(inputs, 1)) + 43 * Double(max(outputs, 1))).rounded())
+        // In steps: as one sum, Xcode 26 gives up on working out its types.
+        let spent: Double = 57.5 * Double(max(inputs, 1))
+        let paid: Double = 43 * Double(max(outputs, 1))
+        let size: Double = 10.5 + spent + paid
+        return Int(size.rounded())
     }
 
     /// "Compact (stateful)" or "Stateless", with which compact signature
@@ -46,7 +47,6 @@ enum ShrincsReceipt {
     static func leafName(_ leaf: String) -> String {
         switch leaf {
         case "pqc": "SHRINCS (0xc2)"
-        case "ecc": "P-521 (0xc4)"
         default: leaf
         }
     }

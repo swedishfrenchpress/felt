@@ -18,7 +18,6 @@ final class ShrincsKitTests: XCTestCase {
     private func account(_ byte: UInt8 = 7) -> ShrincsAccount {
         ShrincsAccount(
             shrincsSeed: Data(repeating: byte, count: 48),
-            p521Seed: Data(repeating: byte &+ 1, count: 32),
             stateDirectory: directory
         )
     }
@@ -31,7 +30,8 @@ final class ShrincsKitTests: XCTestCase {
         XCTAssertTrue(first.address.hasPrefix("tb1z"))
         XCTAssertEqual(first.address, again.address)
         XCTAssertNotEqual(first.address, other.address)
-        XCTAssertTrue(first.descriptor.hasPrefix("mr({pk_mr(shrincs("))
+        XCTAssertTrue(first.descriptor.hasPrefix("mr(pk_mux(shrincs("))
+        XCTAssertEqual(first.address, "tb1zg55lwkh35p95j568cwvfy7nuqtccwjm8zpnpzxcan5evv9ava4tqjeu4gu")
     }
 
     /// A key signs statelessly until it is registered, and registering twice
