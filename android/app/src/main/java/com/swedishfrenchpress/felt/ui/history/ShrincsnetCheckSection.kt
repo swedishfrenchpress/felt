@@ -64,8 +64,8 @@ private const val FOOTNOTE = "A SHRINCSnet block takes a spend only once its nod
  * The steps: for a payment out, the signature checked on this phone before
  * it left; the payment in a SHRINCSnet block, which means the network's
  * nodes checked its SHRINCS signature as a rule of the chain; and
- * SHRINCSnet's explorer reading, with its own code, which leaf it was spent
- * through. While it is under way the card is open, and it is under way until
+ * SHRINCSnet's explorer reading, with its own code, that it was spent with
+ * SHRINCS. While it is under way the card is open, and it is under way until
  * the payment is in a block: a payment the explorer has read but no block
  * holds yet has not been through the check the card is named for. Once it is
  * in a block and read, its last step lights, and a moment later the card
@@ -280,7 +280,7 @@ internal class ShrincsnetCheck(
 
     val isChecked: Boolean get() = settled && readingStep(null).mark == RailMark.Done
 
-    /** The figure, for a payment out signed through the SHRINCS leaf. */
+    /** The figure, for a payment out signed with SHRINCS. */
     val figure: Pair<ShrincsKeyDrawing.Signed, Int>?
         get() {
             val spend = details.spends.firstOrNull { it.leaf == "pqc" } ?: return null
@@ -357,9 +357,9 @@ internal class ShrincsnetCheck(
         step = when {
             known != null && isOutgoing -> when {
                 known.spentThroughShrincs ->
-                    step.copy(mark = RailMark.Done, lights = true, line = "Spent through the SHRINCS leaf")
+                    step.copy(mark = RailMark.Done, lights = true, line = "Spent with a SHRINCS key")
                 known.spends.isEmpty() -> step.copy(mark = RailMark.Running, line = "No P2MR spend read yet")
-                else -> step.copy(mark = RailMark.Failed, line = "Read as ${known.spends.joinToString(", ")}")
+                else -> step.copy(mark = RailMark.Failed, line = "Read as ${(known.spends + known.keyTypes).joinToString(", ")}")
             }
             known != null -> if (known.p2mrOutputs > 0) {
                 step.copy(mark = RailMark.Done, lights = true, line = "Paid to a P2MR address")
@@ -367,7 +367,7 @@ internal class ShrincsnetCheck(
                 step.copy(mark = RailMark.Failed, line = "No P2MR output read")
             }
             isLooking -> step.copy(mark = RailMark.Running, line = "Reading SHRINCSnet's explorer")
-            unreachable -> step.copy(mark = RailMark.Running, line = "Couldn't reach SHRINCSnet", action = lookAgain)
+            unreachable -> step.copy(mark = RailMark.Running, line = "Couldn't get SHRINCSnet's reading", action = lookAgain)
             else -> step
         }
         return step.copy(spoken = listOfNotNull(word(step.mark), step.line).joinToString(". "))
@@ -380,7 +380,7 @@ internal class ShrincsnetCheck(
             val step = readingStep(null)
             if (step.mark != RailMark.Done) return step.line
             val block = height?.let { ", block ${grouped(it)}" } ?: ""
-            return (if (isOutgoing) "Spent through the SHRINCS leaf" else "Paid to a P2MR address") + block
+            return (if (isOutgoing) "Spent with a SHRINCS key" else "Paid to a P2MR address") + block
         }
 
     companion object {

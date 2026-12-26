@@ -15,11 +15,10 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
 /**
- * felt's wallet on SHRINCSnet: one Pay-to-Merkle-Root address with a
- * SHRINCS leaf and a P-521 leaf, spent through the SHRINCS leaf (iOS
- * `ShrincsAccount`, in ShrincsKit).
+ * felt's wallet on SHRINCSnet: one Pay-to-Merkle-Root address with one
+ * leaf, a SHRINCS key (iOS `ShrincsAccount`, in ShrincsKit).
  *
- * It is its two key seeds and the directory where the SHRINCS signing
+ * It is its key's seed and the directory where the SHRINCS signing
  * counter lives. Every call blocks in Rust ([ShrincsCore]), and the two
  * that ask the server block for as long as it takes to answer, so none is
  * ever made on the main thread: the wallet engine brings its own threads and
@@ -28,8 +27,6 @@ import kotlinx.serialization.json.putJsonArray
 class ShrincsAccount(
     /** 48 bytes: the SHRINCS key's seed. */
     val shrincsSeed: ByteArray,
-    /** 32 bytes: the P-521 key's seed. */
-    val p521Seed: ByteArray,
     /**
      * Where the signing counter lives. On this phone only: never backed up,
      * copied or restored, or the same one-time key could sign twice.
@@ -39,7 +36,7 @@ class ShrincsAccount(
     private val core: (String) -> String = ::callCore,
 ) {
     init {
-        require(shrincsSeed.size == 48 && p521Seed.size == 32) { "SHRINCS seeds are 48 and 32 bytes." }
+        require(shrincsSeed.size == 48) { "A SHRINCS seed is 48 bytes." }
     }
 
     /** The address and signing state, without asking a server. */
@@ -82,7 +79,7 @@ class ShrincsAccount(
     }
 
     /**
-     * Signs a planned payment through the SHRINCS leaf. A stateful signature
+     * Signs a planned payment with the SHRINCS key. A stateful signature
      * spends a counter whether or not the payment is broadcast.
      */
     fun sign(psbt: String): ShrincsSigned =
@@ -93,7 +90,6 @@ class ShrincsAccount(
             put("op", op)
             more()
             put("shrincs_seed", shrincsSeed.toHex())
-            put("p521_seed", p521Seed.toHex())
             put("state_dir", stateDirectory.path)
         }
 
@@ -192,9 +188,9 @@ data class ShrincsOutput(
 /** How one of the wallet's coins was spent, read from the witness. */
 @Serializable
 data class ShrincsSpend(
-    /** "pqc" (the SHRINCS leaf, 0xc2), "ecc" (the P-521 leaf, 0xc4), or "other". */
+    /** "pqc" (a SHRINCS key's leaf, 0xc2) or "other". */
     val leaf: String,
-    /** The signature, with its sighash byte. */
+    /** The signature, with its sighash byte if it has one. */
     @SerialName("signature_bytes") val signatureBytes: Int,
     /** "stateful" or "stateless". */
     val kind: String,

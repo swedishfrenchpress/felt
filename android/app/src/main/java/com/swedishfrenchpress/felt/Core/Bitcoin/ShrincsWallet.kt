@@ -8,23 +8,26 @@ import kotlinx.serialization.Serializable
 
 /**
  * The keys of the wallet on SHRINCSnet, where its coins are locked by
- * SHRINCS: one Pay-to-Merkle-Root address with a SHRINCS leaf and a P-521
- * leaf (iOS `ShrincsKeys`). The keys come from the wallet's words, so the
+ * SHRINCS: one Pay-to-Merkle-Root address with one leaf, a SHRINCS key
+ * (iOS `ShrincsKeys`). The key comes from the wallet's words, so the
  * words bring it back. The SHRINCS counter does not: it lives on this phone
  * only, and only for words this app made. Words restored here sign the long
  * stateless way, which is always safe.
  */
 object ShrincsKeys {
-    /** Version 1; never change it, or the words stop bringing the coins back. */
+    /**
+     * Version 1; never change it, or the words stop bringing the coins back.
+     * The key it makes also names the key's counter, so a change would lose
+     * count of the signatures already made.
+     */
     private const val SALT = "felt shrincsnet account v1"
 
     /** The name of the counters' folder, under the app's no-backup files. */
     const val STATE_DIRECTORY_NAME = "shrincs-state"
 
-    /** The keys, from the wallet's words: the same ones the iPhone derives. */
+    /** The key, from the wallet's words: the same one the iPhone derives. */
     fun account(mnemonic: String, stateDirectory: File): ShrincsAccount = ShrincsAccount(
         shrincsSeed = derive(mnemonic, "shrincs", 48),
-        p521Seed = derive(mnemonic, "p521", 32),
         stateDirectory = stateDirectory,
     )
 

@@ -767,7 +767,7 @@ class BdkWalletEngine(
     }
 
     /**
-     * SHRINCSnet: signs the chosen payment through the SHRINCS leaf and
+     * SHRINCSnet: signs the chosen payment with the SHRINCS key and
      * hands it to the network, once. Call in turn, on the wallet's thread.
      */
     private suspend fun sendShrincs(current: ShrincsSession, prepared: PreparedSend, turn: Long): SendOutcome {

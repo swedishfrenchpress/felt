@@ -147,7 +147,7 @@ internal fun ShrincsnetNerdStats(
 /** Where SHRINCS and SHRINCSnet are written up. */
 private val ShrincsnetSources = listOf(
     "SHRINCS, draft BIP 363" to "https://github.com/bitcoin/bips/pull/2407",
-    "The Delving Bitcoin design" to "https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338",
+    "Hashstone, the network's rules" to "https://hashstone.org/",
     "SHRINCSnet" to "https://shrincsnet.com",
 )
 
@@ -182,12 +182,11 @@ internal fun shrincsnetNerdGroups(
     val lock = mutableListOf(ShrincsStatRow("Address type", "Pay-to-Merkle-Root"))
     wallet?.address?.let { lock += ShrincsStatRow("Address", it, isCode = true) }
     lock += ShrincsStatRow("Leaf 0xc2", "SHRINCS")
-    lock += ShrincsStatRow("Leaf 0xc4", "P-521")
     result += ShrincsStatGroup(
         "The lock",
         lock,
-        note = "Coins at this address can be spent through either leaf. felt signs through the SHRINCS leaf. " +
-            "The P-521 leaf stays spendable until SHRINCSnet's Tripwire turns it off, once P-521 is shown to be broken.",
+        note = "Coins at this address can be spent only with a SHRINCS signature. There is no other key. " +
+            "These are the rules SHRINCSnet took up when it restarted on December 23, 2026; they are a draft and may change.",
     )
 
     if (isOutgoing) {
@@ -248,6 +247,9 @@ internal fun shrincsnetNerdGroups(
                 read += ShrincsStatRow(if (reading.spends.size > 1) "Input ${index + 1}" else "Spent through", spend, isCode = true)
             }
         }
+        if (reading.keyTypes.isNotEmpty()) {
+            read += ShrincsStatRow("Keys", reading.keyTypes.joinToString(", "), isCode = true)
+        }
         read += ShrincsStatRow("P2MR outputs", grouped(reading.p2mrOutputs.toLong()))
         read += ShrincsStatRow("Read with", "get_transaction", isCode = true)
         read += ShrincsStatRow("Address", ShrincsnetBroadcaster.ENDPOINT, isCode = true)
@@ -304,6 +306,7 @@ internal fun shrincsnetDetailsJson(
                 buildJsonObject {
                     reading.height?.let { put("height", it) }
                     put("spends", JsonArray(reading.spends.map { JsonPrimitive(it) }))
+                    put("keyTypes", JsonArray(reading.keyTypes.map { JsonPrimitive(it) }))
                     put("p2mrOutputs", reading.p2mrOutputs)
                 },
             )

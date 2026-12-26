@@ -19,7 +19,6 @@ internal object ShrincsReceipt {
     fun row(transaction: WalletTransaction, details: ShrincsTransactionDetails?): Pair<String, String>? {
         details ?: return null
         if (details.spends.any { it.leaf == "pqc" }) return "Signed with" to "SHRINCS"
-        if (details.spends.any { it.leaf == "ecc" }) return "Signed with" to "P-521"
         if (details.paysShrincsAddress && transaction.type == TransactionType.Incoming) return "Locked by" to "SHRINCS"
         return null
     }
@@ -51,7 +50,6 @@ internal object ShrincsReceipt {
     /** The leaf a spend went through, by name and version. */
     fun leafName(leaf: String): String = when (leaf) {
         "pqc" -> "SHRINCS (0xc2)"
-        "ecc" -> "P-521 (0xc4)"
         else -> leaf
     }
 
