@@ -1050,6 +1050,8 @@ green and inverted-ink blocks, read the tulip stages here instead:
   content-fit sheets: a centred title, the drag indicator, a swipe down to
   close, no close or Done button: a switch saves when flipped and a
   choice applies when tapped, with the sheet left open so the change shows.
+  Network is the exception: its sheet closes on the choice, because the
+  choice is the whole of that setting.
   Why: the user wanted one rule for every row, taken from how Family's
   settings mark pages and sheets apart.
 - **The Theme page** *(2026-12-07, the user's pick, Specimen, from three

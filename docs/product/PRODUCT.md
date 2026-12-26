@@ -585,7 +585,9 @@ every spend with that key; there is no other.
   as JSON. Then the link to SHRINCSnet's explorer. SHRINCSnet receipts have
   no Details for nerds switch.
 - The wallet has one address, as SHRINCSnet's own wallet does, so Receive's
-  new-address button stays off. A review plans each fee speed without
+  new-address button stays off. A payment takes the QR's place only if the
+  wallet did not know of it when the Receive tab was opened, so after Done,
+  or after leaving, the QR is back at once. A review plans each fee speed without
   signing; only the payment sent is signed, so a review spends no counter.
   Payments still on their way in are not spent, as in every felt wallet.
   A payment spends the largest coins first, so as few as it can: every coin

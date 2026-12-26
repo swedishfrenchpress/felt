@@ -36,6 +36,9 @@ struct ReceiveView: View {
     /// When the tab last opened. On SHRINCSnet's one reused address, only a
     /// payment seen after this is new to the person looking.
     @State private var openedAt = Date()
+    /// The payments the wallet knew of while the tab was away. On SHRINCSnet's
+    /// one reused address, none of them is new to the person looking.
+    @State private var knownPayments: Set<String> = []
     @State private var didCopy = false
     @State private var copiedResetTask: Task<Void, Never>?
     /// While the copy reading runs through the code and the address, when it started.
@@ -61,17 +64,35 @@ struct ReceiveView: View {
         // payment to the shown address is always new. SHRINCSnet's wallet
         // keeps one address, so there only a payment that arrives while
         // Receive is open takes the screen; earlier ones are in History.
-        let since = walletManager.network == .shrincsnet ? openedAt.addingTimeInterval(-Self.reusedAddressSlack) : nil
-        return walletManager.transactions.first { payment in
-            guard payment.type == .incoming, payment.address == address.address else { return false }
-            guard let since else { return true }
-            return payment.date >= since
+        return Self.arrivingPayment(
+            in: walletManager.transactions, at: address.address,
+            visit: walletManager.network == .shrincsnet ? Visit(openedAt: openedAt, knownPayments: knownPayments) : nil
+        )
+    }
+
+    /// One opening of the tab, for a wallet that keeps one address.
+    struct Visit {
+        let openedAt: Date
+        let knownPayments: Set<String>
+    }
+
+    /// The payment arriving at `address`. With a `visit`, only one the wallet
+    /// did not know of when the tab opened. Its date is looked at as well, so
+    /// a history that loads late is not taken for new payments.
+    static func arrivingPayment(
+        in transactions: [WalletTransaction], at address: String, visit: Visit?
+    ) -> WalletTransaction? {
+        transactions.first { payment in
+            guard payment.type == .incoming, payment.address == address else { return false }
+            guard let visit else { return true }
+            return !visit.knownPayments.contains(payment.id)
+                && payment.date >= visit.openedAt.addingTimeInterval(-reusedAddressSlack)
         }
     }
 
-    /// How long before the tab opened a payment on the reused address may
-    /// have been first seen and still be new: a sync's clock and the phone's
-    /// can be a little apart.
+    /// How long before the tab opened a payment the wallet had not heard of
+    /// may be dated and still be new: a sync's clock and the phone's can be a
+    /// little apart.
     private static let reusedAddressSlack: TimeInterval = 30
 
     /// The payment the takeover shows: seen, and not yet acknowledged.
@@ -254,6 +275,10 @@ struct ReceiveView: View {
             // The first pass reports the tab as not yet showing; that is not
             // someone leaving it.
             if visible { tabDidOpen() } else if wasVisible { tabDidClose() }
+        }
+        .onChange(of: walletManager.transactions) {
+            // Home tells the payments that come in while the tab is away.
+            if !isTabVisible { rememberKnownPayments() }
         }
         .onChange(of: address?.address) {
             // A new address is not the one being read or funded.
@@ -451,6 +476,7 @@ struct ReceiveView: View {
 
     private func tabDidOpen() {
         openedAt = Date()
+        rememberKnownPayments()
         // Ready for a copy before one comes, so the first reading starts on time.
         HapticFeedback.prepareCopyReading()
         Task { await walletManager.loadReceiveAddress() }
@@ -462,7 +488,12 @@ struct ReceiveView: View {
         // hands out a fresh address the next time it is opened.
         guard let payment = shownPayment else { return }
         dismissedPaymentID = payment.id
+        rememberKnownPayments()
         Task { await walletManager.loadReceiveAddress() }
+    }
+
+    private func rememberKnownPayments() {
+        knownPayments = Set(walletManager.transactions.map(\.id))
     }
 
     private func requestSignetBitcoin() {

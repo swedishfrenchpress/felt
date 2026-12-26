@@ -217,7 +217,7 @@ fun SettingsScreen(
         NetworkPickerSheet(
             networks = settingsManager.availableNetworks,
             selected = pendingNetwork ?: settings.network,
-            // The sheet stays open, so the check moving to the network shows.
+            // The check moves on the tap, as the sheet starts to close.
             onSelect = { network ->
                 if (network != (pendingNetwork ?: settings.network)) {
                     haptics.perform(WalletHaptic.Selection)
