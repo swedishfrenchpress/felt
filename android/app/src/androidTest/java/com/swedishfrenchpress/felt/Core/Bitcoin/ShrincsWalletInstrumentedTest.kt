@@ -38,8 +38,8 @@ class ShrincsWalletInstrumentedTest {
     )
 
     /**
-     * The words always bring back the same address, the iPhone's. Checked on
-     * SHRINCSnet, where this address received and spent coins on 2026-12-15.
+     * The words always bring back the same address, the iPhone's, under the
+     * rules SHRINCSnet has run since its restart on 2026-12-23.
      */
     @Test
     fun theWordsMakeTheIPhonesAddress() = runBlocking {
@@ -107,6 +107,6 @@ class ShrincsWalletInstrumentedTest {
     private companion object {
         const val MNEMONIC = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
         const val OTHER_MNEMONIC = "legal winner thank year wave sausage worth useful legal winner thank yellow"
-        const val ADDRESS = "tb1zwqxwmd4mdh8mzercf5zgz9krrmvm6xapdlp3lufxnk9txfez2wsqqkv4ss"
+        const val ADDRESS = "tb1zwh0xkyej7ay9rm3lz6ad866xc6rsgd560pzzy4jt0chrjhces4ksymp53v"
     }
 }

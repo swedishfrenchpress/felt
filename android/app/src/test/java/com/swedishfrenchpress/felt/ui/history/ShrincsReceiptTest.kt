@@ -103,7 +103,7 @@ class ShrincsReceiptTest {
 
     /**
      * A payment out is checked once SHRINCSnet's explorer has read its spend
-     * through the SHRINCS leaf and it is in a block. Read before its block,
+     * with a SHRINCS key and it is in a block. Read before its block,
      * it has not been through the check the card is named for.
      */
     @Test
@@ -117,24 +117,24 @@ class ShrincsReceiptTest {
             transaction = transaction, details = details, wallet = null, reading = reading, readAtMillis = 0L,
             isLooking = false, unreachable = false,
         )
-        val readBeforeItsBlock = check(waiting, ShrincsnetReading(height = null, spends = listOf("pqc (0xc2)"), p2mrOutputs = 1))
+        val readBeforeItsBlock = check(waiting, ShrincsnetReading(height = null, spends = listOf("p2mr_c2"), keyTypes = listOf("shrincs"), p2mrOutputs = 1))
         assertEquals(RailMark.Done, readBeforeItsBlock.readingStep(null).mark)
         assertEquals(RailMark.Running, readBeforeItsBlock.blockStep.mark)
         assertFalse(readBeforeItsBlock.settled)
 
-        val inABlock = check(waiting, ShrincsnetReading(height = 4_048, spends = listOf("pqc (0xc2)"), p2mrOutputs = 1))
+        val inABlock = check(waiting, ShrincsnetReading(height = 4_048, spends = listOf("p2mr_c2"), keyTypes = listOf("shrincs"), p2mrOutputs = 1))
         assertTrue(inABlock.settled)
         assertTrue(inABlock.isChecked)
-        assertTrue(inABlock.summary!!.startsWith("Spent through the SHRINCS leaf, block "))
+        assertTrue(inABlock.summary!!.startsWith("Spent with a SHRINCS key, block "))
         assertNotNull(inABlock.figure)
         assertEquals(ShrincsKeyDrawing.Signed.Compact(1), inABlock.figure?.first)
 
-        // Spent through the P-521 leaf: read, and it does not pass.
-        val otherLeaf = check(waiting, ShrincsnetReading(height = null, spends = listOf("ecc (0xc4)"), p2mrOutputs = 1))
-        assertEquals(RailMark.Failed, otherLeaf.readingStep(null).mark)
-        assertTrue(otherLeaf.settled)
-        assertFalse(otherLeaf.isChecked)
-        assertEquals("Read as ecc (0xc4)", otherLeaf.summary)
+        // Spent with a P-521 key: read, and it does not pass.
+        val otherKey = check(waiting, ShrincsnetReading(height = null, spends = listOf("p2mr_c2"), keyTypes = listOf("p521"), p2mrOutputs = 1))
+        assertEquals(RailMark.Failed, otherKey.readingStep(null).mark)
+        assertTrue(otherKey.settled)
+        assertFalse(otherKey.isChecked)
+        assertEquals("Read as p2mr_c2, p521", otherKey.summary)
     }
 
     private fun assertClose(expected: Offset, actual: Offset) {

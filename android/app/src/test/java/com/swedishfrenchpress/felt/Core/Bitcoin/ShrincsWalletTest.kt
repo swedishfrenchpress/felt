@@ -52,18 +52,17 @@ class ShrincsWalletTest {
     private fun rows(snapshot: WalletSnapshot) = snapshot.transactions.map { TransactionMapping.walletTransaction(it) }
 
     /**
-     * The words make the same keys as on the iPhone: HKDF-SHA256 of the
-     * words, salt "felt shrincsnet account v1", info "shrincs" for 48 bytes
-     * and "p521" for 32. The values were worked out apart from this code.
+     * The words make the same key as on the iPhone: HKDF-SHA256 of the
+     * words, salt "felt shrincsnet account v1", info "shrincs", 48 bytes.
+     * The value was worked out apart from this code.
      */
     @Test
-    fun theWordsMakeTheIPhonesKeys() {
+    fun theWordsMakeTheIPhonesKey() {
         val account = ShrincsKeys.account(MNEMONIC, directory)
         assertEquals(
             "3f6863676acd0fbff77451924bf9f110eefc10a8f332e419c7ee95d70ad8a4187775c0cd86d181990927cf8592c99f7e",
             account.shrincsSeed.toHex(),
         )
-        assertEquals("c9add88a7b47cdb42a5b6d6eeef143a31b313cdb354d04bed7d7f0ad4209e171", account.p521Seed.toHex())
     }
 
     /**
@@ -102,7 +101,7 @@ class ShrincsWalletTest {
     @Test
     fun theCoreIsAskedAsTheIPhoneAsksIt() {
         var asked = ""
-        val account = ShrincsAccount(ByteArray(48) { 7 }, ByteArray(32) { 8 }, directory) { request ->
+        val account = ShrincsAccount(ByteArray(48) { 7 }, directory) { request ->
             asked = request
             """{"ok":{"plans":[{"psbt":"cHNidP8","txid":"ab","fee":300,"amount":1000,"outputs":2},{"error":"insufficient_funds"}]}}"""
         }
@@ -110,7 +109,6 @@ class ShrincsWalletTest {
         val request = Json.parseToJsonElement(asked).jsonObject
         assertEquals("plan", request.getValue("op").jsonPrimitive.content)
         assertEquals("07".repeat(48), request.getValue("shrincs_seed").jsonPrimitive.content)
-        assertEquals("08".repeat(32), request.getValue("p521_seed").jsonPrimitive.content)
         assertEquals(directory.path, request.getValue("state_dir").jsonPrimitive.content)
         assertEquals("true", request.getValue("all").jsonPrimitive.content)
         assertEquals(2, request.getValue("sat_per_vb").jsonArray.size)
@@ -118,7 +116,7 @@ class ShrincsWalletTest {
         assertEquals(300L, plans.first().fee)
         assertEquals("insufficient_funds", plans[1].error)
 
-        val refusing = ShrincsAccount(ByteArray(48), ByteArray(32), directory) { """{"error":"no coins"}""" }
+        val refusing = ShrincsAccount(ByteArray(48), directory) { """{"error":"no coins"}""" }
         try {
             refusing.describe()
             fail("Expected the core's refusal")
@@ -303,40 +301,70 @@ class ShrincsWalletTest {
 
     // region What SHRINCSnet says
 
-    /** SHRINCSnet's explorer says which leaf each input was spent through. */
+    /** SHRINCSnet's explorer says how each input was spent, and with which keys. */
     @Test
     fun theLookupReadsShrincsnetsAnswer() {
-        val summary = """{"summary":{"txid":"afaa","status":{"confirmed":true,"block_height":4048,"block_time":1797362238},"p2mr":{"outputs":2,"spends":["pqc (0xc2)"]}}}"""
+        val summary = """{"summary":{"txid":"afaa","status":{"confirmed":true,"block_height":4048,"block_time":1797362238},"hashstone":{"p2mr_outputs":2,"spends":{"p2mr_c2":2},"c2_key_types":["shrincs"]}}}"""
         val reading = ShrincsnetLookup.read(envelope(summary))!!
         assertEquals(4048L, reading.height)
         assertEquals(1_797_362_238L, reading.blockTimeSeconds)
         assertTrue(reading.spentThroughShrincs)
         assertEquals(2, reading.p2mrOutputs)
+        assertEquals(listOf("p2mr_c2", "p2mr_c2"), reading.spends)
 
-        val waiting = """{"summary":{"status":{"confirmed":false},"p2mr":{"outputs":1,"spends":["ecc (0xc4)"]}}}"""
+        val waiting = """{"summary":{"status":{"confirmed":false},"hashstone":{"p2mr_outputs":1,"spends":{"p2mr_c2":1},"c2_key_types":["p521"]}}}"""
         val unconfirmed = ShrincsnetLookup.read(envelope(waiting))!!
         assertNull(unconfirmed.height)
         assertFalse(unconfirmed.spentThroughShrincs)
         assertNull(ShrincsnetLookup.read("nonsense"))
     }
 
+    /** A payment in, as the explorer reads it: nothing of ours was spent. */
+    @Test
+    fun theLookupReadsAPaymentIn() {
+        val summary = """{"summary":{"status":{"confirmed":false},"hashstone":{"p2mr_outputs":1,"spends":{},"c2_key_types":[]}}}"""
+        val reading = ShrincsnetLookup.read(envelope(summary))!!
+        assertEquals(1, reading.p2mrOutputs)
+        assertEquals(emptyList<String>(), reading.spends)
+        assertFalse(reading.spentThroughShrincs)
+    }
+
+    /**
+     * An answer whose reading is missing or renamed is no reading. It must
+     * not count as zero outputs, which the receipt would show as a failure.
+     */
+    @Test
+    fun anAnswerWithoutAReadingIsNotAFailedPayment() {
+        val summary = """{"summary":{"status":{"confirmed":true,"block_height":247},"renamed":{"p2mr_outputs":1}}}"""
+        assertNull(ShrincsnetLookup.read(envelope(summary)))
+    }
+
+    /** Readings kept under the network's earlier rules are let go, not shown as failures. */
+    @Test
+    fun readingsKeptUnderTheEarlierRulesAreLetGo() {
+        val file = File(directory, "readings.json")
+        file.parentFile?.mkdirs()
+        file.writeText("""{"a":{"reading":{"height":4048,"p2mrOutputs":0},"readAtMillis":1}}""")
+        assertNull(ShrincsnetReadingStore(file).reading("a"))
+    }
+
     /** Only a reading that can no longer change is final: in a block, and, for a payment out, with its spend read. */
     @Test
     fun onlyAReadingThatCannotChangeIsFinal() {
-        val unread = ShrincsnetReading(height = 4_048, spends = emptyList(), p2mrOutputs = 1)
+        val unread = ShrincsnetReading(height = 4_048, spends = emptyList(), keyTypes = emptyList(), p2mrOutputs = 1)
         assertFalse(unread.isFinal(outgoing = true))
         assertTrue(unread.isFinal(outgoing = false))
-        assertFalse(ShrincsnetReading(height = null, spends = listOf("pqc (0xc2)"), p2mrOutputs = 1).isFinal(outgoing = true))
-        assertTrue(ShrincsnetReading(height = 4_048, spends = listOf("pqc (0xc2)"), p2mrOutputs = 1).isFinal(outgoing = true))
+        assertFalse(ShrincsnetReading(height = null, spends = listOf("p2mr_c2"), keyTypes = listOf("shrincs"), p2mrOutputs = 1).isFinal(outgoing = true))
+        assertTrue(ShrincsnetReading(height = 4_048, spends = listOf("p2mr_c2"), keyTypes = listOf("shrincs"), p2mrOutputs = 1).isFinal(outgoing = true))
     }
 
     @Test
     fun readingsInABlockAreKeptUntilTheWalletGoes() {
         val file = File(directory, "readings.json")
         val store = ShrincsnetReadingStore(file)
-        store.keep(ShrincsnetReading(height = null, spends = emptyList(), p2mrOutputs = 1), "a")
+        store.keep(ShrincsnetReading(height = null, spends = emptyList(), keyTypes = emptyList(), p2mrOutputs = 1), "a")
         assertNull("a reading before its block can still change", store.reading("a"))
-        val final = ShrincsnetReading(height = 4_048, blockTimeSeconds = 1_800_000_000, spends = listOf("pqc (0xc2)"), p2mrOutputs = 2)
+        val final = ShrincsnetReading(height = 4_048, blockTimeSeconds = 1_800_000_000, spends = listOf("p2mr_c2"), keyTypes = listOf("shrincs"), p2mrOutputs = 2)
         store.keep(final, "b", atMillis = 1_800_000_100_000)
         assertEquals(final, ShrincsnetReadingStore(file).reading("b")?.reading)
         assertEquals(1_800_000_100_000, ShrincsnetReadingStore(file).reading("b")?.readAtMillis)

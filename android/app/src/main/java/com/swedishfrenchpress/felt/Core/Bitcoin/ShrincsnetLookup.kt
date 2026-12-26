@@ -10,8 +10,8 @@ import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 
 /**
- * What SHRINCSnet's own tools say about a transaction: its block, and which
- * leaf each Pay-to-Merkle-Root input was spent through (iOS
+ * What SHRINCSnet's own tools say about a transaction: its block, how each
+ * Pay-to-Merkle-Root input was spent, and with which keys (iOS
  * `ShrincsnetReading`). A second opinion that does not come from felt: the
  * network's explorer reads the transaction with its own code, through its
  * MCP server's `get_transaction` tool.
@@ -22,15 +22,21 @@ data class ShrincsnetReading(
     /** Its block's time, in seconds. */
     val blockTimeSeconds: Long? = null,
     /**
-     * One per P2MR input, as the explorer names its leaf: "pqc (0xc2)",
-     * "ecc (0xc4)" or "hashcover (0xc0)".
+     * One per input the explorer read a leaf of, as it names it: "p2mr_c2"
+     * for a Pay-to-Merkle-Root leaf of version 0xc2, "p2mr_c0", "taproot_c2".
      */
     val spends: List<String> = emptyList(),
+    /**
+     * The keys in the 0xc2 leaves spent: "shrincs", "secp256k1" or "p521".
+     * It has no default, so a reading kept under the network's earlier rules
+     * is not taken for one of today's.
+     */
+    val keyTypes: List<String>,
     /** How many of its outputs are P2MR outputs. */
     val p2mrOutputs: Int = 0,
 ) {
     val spentThroughShrincs: Boolean
-        get() = spends.isNotEmpty() && spends.all { it.startsWith("pqc") }
+        get() = spends.isNotEmpty() && spends.all { it == "p2mr_c2" } && keyTypes == listOf("shrincs")
 
     /**
      * The reading can no longer change: its transaction is in a block, and,
@@ -44,7 +50,10 @@ data class ShrincsnetReading(
 class ShrincsnetLookup internal constructor(
     private val post: suspend (body: String) -> ShrincsnetAnswer = ::defaultPost,
 ) {
-    /** Null when SHRINCSnet cannot be reached or does not know the transaction. */
+    /**
+     * Null when SHRINCSnet cannot be reached, does not know the transaction,
+     * or answers in a form felt does not know.
+     */
     suspend fun reading(txid: String): ShrincsnetReading? {
         val body = ShrincsnetBroadcaster.toolCall("get_transaction") { put("txid", txid) }
         val answer = try {
@@ -67,7 +76,10 @@ class ShrincsnetLookup internal constructor(
 
         /**
          * Reads the tool's answer: its text is JSON with a `summary` holding
-         * the block (`status`) and the P2MR reading (`p2mr.spends`, `p2mr.outputs`).
+         * the block (`status`) and the reading under the network's rules
+         * (`hashstone`). An answer without that reading is no reading: the
+         * network has renamed it before, and its absence says nothing about
+         * the payment.
          */
         fun read(text: String): ShrincsnetReading? {
             val json = ShrincsnetBroadcaster.json
@@ -75,12 +87,14 @@ class ShrincsnetLookup internal constructor(
             if (envelope.result?.isError == true) return null
             val said = envelope.result?.content?.firstOrNull()?.text ?: return null
             val summary = runCatching { json.decodeFromString(Answer.serializer(), said) }.getOrNull()?.summary ?: return null
+            val hashstone = summary.hashstone ?: return null
             val confirmed = summary.status?.confirmed == true
             return ShrincsnetReading(
                 height = if (confirmed) summary.status?.blockHeight else null,
                 blockTimeSeconds = if (confirmed) summary.status?.blockTime?.toLong() else null,
-                spends = summary.p2mr?.spends.orEmpty(),
-                p2mrOutputs = summary.p2mr?.outputs ?: 0,
+                spends = hashstone.spends.toSortedMap().flatMap { (kind, count) -> List(count.coerceIn(0, 1_000)) { kind } },
+                keyTypes = hashstone.keyTypes,
+                p2mrOutputs = hashstone.p2mrOutputs,
             )
         }
     }
@@ -89,7 +103,7 @@ class ShrincsnetLookup internal constructor(
     private data class Answer(val summary: Summary? = null)
 
     @Serializable
-    private data class Summary(val status: Status? = null, val p2mr: P2mr? = null)
+    private data class Summary(val status: Status? = null, val hashstone: Hashstone? = null)
 
     @Serializable
     private data class Status(
@@ -99,7 +113,11 @@ class ShrincsnetLookup internal constructor(
     )
 
     @Serializable
-    private data class P2mr(val outputs: Int? = null, val spends: List<String>? = null)
+    private data class Hashstone(
+        @SerialName("p2mr_outputs") val p2mrOutputs: Int,
+        val spends: Map<String, Int>,
+        @SerialName("c2_key_types") val keyTypes: List<String>,
+    )
 }
 
 /**

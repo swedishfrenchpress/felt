@@ -99,7 +99,7 @@ fun LicensesScreen(
                 title = "SHRINCSnet's Bitcoin Dev Kit",
                 subtitle = "MIT or Apache License 2.0",
                 text = "SHRINCSnet's fork of Bitcoin Dev Kit's wallet (bdk_wallet, with bdk_shrincs and bdk_p521), " +
-                    "which plans and signs the wallet's payments on SHRINCSnet.\n" +
+                    "which keeps count of and makes the wallet's SHRINCS signatures on SHRINCSnet.\n" +
                     "https://github.com/shrincsnet/bdk-dev\n\n" +
                     "Dual-licensed under the MIT License and the Apache License, Version 2.0.\n\n" +
                     "It is built with SHRINCSnet's fork of rust-miniscript " +

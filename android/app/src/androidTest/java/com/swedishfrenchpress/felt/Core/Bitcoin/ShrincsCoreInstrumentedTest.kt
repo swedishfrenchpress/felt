@@ -25,15 +25,15 @@ class ShrincsCoreInstrumentedTest {
         directory.deleteRecursively()
     }
 
-    /** The same seeds make the same address as on the iPhone, byte for byte. */
+    /** The same seed makes the same address as on the iPhone, byte for byte. */
     @Test
-    fun theAddressIsTheIPhonesForTheSameSeeds() {
+    fun theAddressIsTheIPhonesForTheSameSeed() {
         val request = """{"op":"describe","shrincs_seed":"${"07".repeat(48)}",""" +
-            """"p521_seed":"${"08".repeat(32)}","state_dir":"${directory.path}"}"""
+            """"state_dir":"${directory.path}"}"""
         val answer = Json.parseToJsonElement(ShrincsCore.call(request)).jsonObject
         val ok = answer.getValue("ok").jsonObject
         assertEquals(
-            "tb1zff6w7e5uyqg4th3czpxl7enmgs5qspw5a5lmzaxdnv05djqa40cspgpgur",
+            "tb1zg55lwkh35p95j568cwvfy7nuqtccwjm8zpnpzxcan5evv9ava4tqjeu4gu",
             ok.getValue("address").jsonPrimitive.content,
         )
         assertEquals("stateless", ok.getValue("signing").jsonObject.getValue("kind").jsonPrimitive.content)
