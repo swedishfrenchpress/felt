@@ -21,7 +21,11 @@ enum ShrincsReceipt {
     /// The size of an ordinary Taproot key-path payment with the same inputs
     /// and outputs: 10.5 vB of frame, 57.5 for each input, 43 for each output.
     static func taprootSize(inputs: Int, outputs: Int) -> Int {
-        Int((10.5 + 57.5 * Double(max(inputs, 1)) + 43 * Double(max(outputs, 1))).rounded())
+        // In steps: as one sum, Xcode 26 gives up on working out its types.
+        let spent: Double = 57.5 * Double(max(inputs, 1))
+        let paid: Double = 43 * Double(max(outputs, 1))
+        let size: Double = 10.5 + spent + paid
+        return Int(size.rounded())
     }
 
     /// "Compact (stateful)" or "Stateless", with which compact signature
