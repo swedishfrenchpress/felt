@@ -17,24 +17,28 @@
 mod android;
 mod hashstone;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::ffi::{c_char, CStr, CString};
 use std::str::FromStr;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use bdk_esplora::esplora_client::{self, BlockingClient};
+use bdk_esplora::esplora_client::{self, BlockingClient, Tx};
 use bdk_esplora::EsploraExt;
 use bdk_wallet::bitcoin::absolute::LockTime;
 use bdk_wallet::bitcoin::constants::genesis_block;
+use bdk_wallet::bitcoin::hashes::{sha256, Hash};
 use bdk_wallet::bitcoin::transaction::Version;
 use bdk_wallet::bitcoin::{
     Address, Amount, FeeRate, Network, OutPoint, Psbt, ScriptBuf, Sequence, Transaction, TxIn, TxOut,
-    Weight, Witness,
+    Txid, Weight, Witness,
 };
 use bdk_wallet::chain::indexer::spk_txout::SpkTxOutIndex;
 use bdk_wallet::chain::local_chain::LocalChain;
 use bdk_wallet::chain::spk_client::SyncRequest;
 use bdk_wallet::chain::{
-    CanonicalizationParams, ChainPosition, ConfirmationBlockTime, FullTxOut, IndexedTxGraph,
+    BlockId, CanonicalizationParams, ChainPosition, ConfirmationBlockTime, FullTxOut, IndexedTxGraph,
+    TxUpdate,
 };
 use bdk_wallet::shrincs::{
     self, FileStateStore, FileStateStoreError, KeyState, SignatureKind, StateStore, Structure,
@@ -243,34 +247,87 @@ fn client(server: &str) -> BlockingClient {
         .build_blocking()
 }
 
+/// Reads the newest blocks, then every payment of the wallet's address.
+///
+/// BDK reads the blocks, but not the payments: it takes a page shorter than
+/// 25, as Blockstream's Esplora fills them, for the last, and SHRINCSnet's
+/// explorer sends 10 and pages by a query of its own. Without the rest, a
+/// coin's payment in or its spend goes missing and the balance is wrong. So
+/// the pages are read here until an empty one, whatever their size, and a
+/// history that cannot be read to its end is an error: the app then keeps the
+/// last balance it knew.
+///
+/// Asked by script hash, never by address: the explorer keeps its answers
+/// about an address for a while, so a payment that just came in is missing
+/// from them and a coin just spent looks unspent.
 fn sync(wallet: &mut Wallet, client: &BlockingClient) -> Result<(), String> {
-    // SHRINCSnet's explorer now and then answers with a list of newest blocks
-    // that does not reach the blocks its own transactions name; the payments
-    // then read as unconfirmed. Seen on 2026-12-15. So when a payment the
-    // server places in a block does not land in one, it is asked once more.
-    for attempt in 0..2 {
-        let request = SyncRequest::builder()
-            .chain_tip(wallet.chain.tip())
-            .spks([wallet.script_pubkey.clone()])
-            .build();
-        let update = client.sync(request, 2).map_err(|e| format!("server: {e}"))?;
-        let anchored: BTreeSet<_> = update.tx_update.anchors.iter().map(|(_, txid)| *txid).collect();
-        if let Some(tip) = update.chain_update {
-            wallet.chain.apply_update(tip).map_err(|e| e.to_string())?;
-        }
-        let _ = wallet.graph.apply_update(update.tx_update);
-        let tip = wallet.chain.tip().block_id();
-        let landed = wallet
-            .graph
-            .graph()
-            .list_canonical_txs(&wallet.chain, tip, CanonicalizationParams::default())
-            .filter(|t| t.chain_position.is_confirmed() && anchored.contains(&t.tx_node.txid))
-            .count();
-        if landed == anchored.len() || attempt == 1 {
-            break;
-        }
+    let blocks = client
+        .sync(SyncRequest::<()>::builder().chain_tip(wallet.chain.tip()).build(), 1)
+        .map_err(|e| format!("server: {e}"))?;
+    if let Some(tip) = blocks.chain_update {
+        wallet.chain.apply_update(tip).map_err(|e| e.to_string())?;
     }
+
+    let history = (0..3)
+        .find_map(|_| history(client, &wallet.script_pubkey).transpose())
+        .unwrap_or_else(|| Err("server: the history kept changing while it was read".into()))?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?.as_secs();
+    let mut update = TxUpdate::<ConfirmationBlockTime>::default();
+    for tx in history {
+        for (input, prevout) in tx.vin.iter().zip(tx.previous_outputs()) {
+            if let Some(prevout) = prevout {
+                update.txouts.insert(OutPoint::new(input.txid, input.vout), prevout);
+            }
+        }
+        let landed = match (tx.status.block_height, tx.status.block_hash, tx.status.block_time) {
+            (Some(height), Some(hash), Some(confirmation_time)) => {
+                // Its block joins the chain by the payment's own word,
+                // since the explorer's list of newest blocks does not
+                // always reach it. One that names another block at that
+                // height wins, and the payment waits.
+                let block_id = BlockId { height, hash };
+                update.anchors.insert((ConfirmationBlockTime { block_id, confirmation_time }, tx.txid));
+                wallet.chain.insert_block(block_id).is_ok()
+            }
+            _ => false,
+        };
+        if !landed {
+            update.seen_ats.insert((tx.txid, now));
+        }
+        update.txs.push(Arc::new(tx.to_tx()));
+    }
+    let _ = wallet.graph.apply_update(update);
     Ok(())
+}
+
+/// Every payment of the address, newest first, or none when the history moved
+/// between two pages: the explorer answers with the newest page again when it
+/// no longer has the payment it was asked to start from.
+fn history(client: &BlockingClient, script_pubkey: &ScriptBuf) -> Result<Option<Vec<Tx>>, String> {
+    let mut history: Vec<Tx> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut page = client.scripthash_txs(script_pubkey, None).map_err(|e| format!("server: {e}"))?;
+    while let Some(oldest) = page.last().map(|tx| tx.txid) {
+        if !page.iter().all(|tx| seen.insert(tx.txid)) {
+            return Ok(None);
+        }
+        history.append(&mut page);
+        page = older_page(client, script_pubkey, oldest)?;
+    }
+    Ok(Some(history))
+}
+
+fn older_page(client: &BlockingClient, script_pubkey: &ScriptBuf, after: Txid) -> Result<Vec<Tx>, String> {
+    let script_hash = sha256::Hash::hash(script_pubkey.as_bytes());
+    let response = client
+        .get_request(&format!("/scripthash/{script_hash:x}/txs?after_txid={after}"))
+        .map_err(|e| format!("server: {e}"))?
+        .send()
+        .map_err(|e| format!("server: {e}"))?;
+    if response.status_code != 200 {
+        return Err(format!("server: HTTP {}", response.status_code));
+    }
+    serde_json::from_slice(response.as_bytes()).map_err(|e| format!("server: {e}"))
 }
 
 fn signing_state(keys: &Keys, store: &FileStateStore) -> Result<Value, String> {
