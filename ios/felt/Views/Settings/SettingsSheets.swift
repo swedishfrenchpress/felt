@@ -7,7 +7,8 @@ import UserNotifications
 // the vault shortfall): a centred title, the drag indicator, a swipe down
 // to close, and no close or Done button. A switch saves when it is flipped,
 // and a choice applies when it is tapped, with the sheet left open so the
-// change can be seen.
+// change can be seen. Network is the exception: the choice is the whole of
+// that setting, so the sheet closes on it.
 
 // MARK: - Chrome
 
@@ -606,6 +607,7 @@ private final class AppLockMethods: ObservableObject {
 
 struct NetworkSheet: View {
     @EnvironmentObject private var walletManager: WalletManager
+    @Environment(\.dismiss) private var dismiss
     /// The network just tapped. The check moves to it on the tap, with the
     /// haptic, instead of after the wallet has closed and reopened.
     @State private var pending: BitcoinNetwork?
@@ -623,6 +625,9 @@ struct NetworkSheet: View {
     private func row(_ network: BitcoinNetwork) -> some View {
         let isSelected = (pending ?? walletManager.network) == network
         return Button {
+            // The choice settles the setting, so the sheet closes on it, on
+            // the network already in use as well. The wallet reopens behind it.
+            defer { dismiss() }
             guard !isSelected else { return }
             HapticFeedback.selection()
             pending = network
