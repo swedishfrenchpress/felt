@@ -219,7 +219,9 @@ fn explorer(history: Vec<(Transaction, u32)>, mut forgets: Option<(Txid, u8)>) -
                 let start = after
                     .filter(&mut has)
                     .and_then(|after| listed.iter().position(|(txid, _)| txid == after))
-                    .map_or(0, |n| n + 1);
+                    // As the explorer does: the newest payment, at 0, counts
+                    // as not found, and the page starts from it again.
+                    .map_or(0, |n| if n == 0 { 0 } else { n + 1 });
                 json!(listed.iter().skip(start).take(10).map(|(_, row)| row).collect::<Vec<_>>()).to_string()
             };
             let body = if path == "/blocks" {
@@ -279,6 +281,17 @@ fn a_long_history_is_read_to_its_end() {
         assert!(rows.iter().all(|row| row["height"].is_u64()), "every payment is in its block");
         assert_eq!(answer["balance"], (count as u64 - 1) * 1_000 + 400, "{count} payments in");
     }
+}
+
+/// A new wallet's first payment. Asked for older ones, the explorer sends the
+/// same one again, which must not be taken for a history that moved.
+#[test]
+fn a_wallet_with_one_payment_is_read() {
+    let account = account("one");
+    let ours = hashstone::script_pubkey(&account.keys().unwrap().shrincs_public);
+    let first = history(1, &ours).pop().unwrap();
+    let answer = sync_answer(&account, &explorer(vec![first], None)).unwrap();
+    assert_eq!((answer["balance"].as_u64(), answer["transactions"].as_array().unwrap().len()), (Some(1_000), 1));
 }
 
 /// A page that starts over means the history moved. It is read again, and one

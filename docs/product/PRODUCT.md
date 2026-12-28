@@ -644,8 +644,10 @@ every spend with that key; there is no other.
   threads under the same deadlines as BDK's rounds.
 - Each look reads the address's whole history, page by page, from the newest
   payment to the oldest. The explorer sends ten to a page, so a history cut
-  short would give a wrong balance. When it cannot be read to its end the
-  look fails, and the last known balance stays on screen.
+  short would give a wrong balance. Asked what is older than a wallet's only
+  payment, it sends that payment again, which felt takes as the end. When the
+  history cannot be read to its end the look fails, and the last known balance
+  stays on screen.
 
 The network choice is remembered across launches. Each network has its own
 store and its own server setting; the seed is the same on all of them. An

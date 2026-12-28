@@ -313,6 +313,13 @@ fn history(client: &BlockingClient, script_pubkey: &ScriptBuf) -> Result<Option<
         }
         history.append(&mut page);
         page = older_page(client, script_pubkey, oldest)?;
+        // Asked what is older than a wallet's only payment, the explorer
+        // sends that payment again instead of an empty page. It is still
+        // first in the list, so the history did not move: only what follows
+        // it is older.
+        if page.first().is_some_and(|tx| tx.txid == oldest) {
+            page.remove(0);
+        }
     }
     Ok(Some(history))
 }
