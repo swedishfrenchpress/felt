@@ -16,7 +16,8 @@ shown with recordings from the app, and SHRINCS on SHRINCSnet. No build step.
 - The vault page shares the home page's bar, footer and Tulip theme. Its paths
   are absolute (`/styles.css`, `/media/`). It ends with the independence note:
   felt is not associated with, endorsed, sponsored, reviewed or approved by
-  Espresso Systems. Keep it on every vault page.
+  Espresso Systems. Keep it on every vault page. It is a section of the page,
+  not part of the footer.
 - `shrincs/index.html`: SHRINCS, at `/shrincs`: hash-based signatures from
   draft BIP 363 on SHRINCSnet, a third party's test network. The home page's
   picture, then four short parts (the address, the signature, Checked by
@@ -52,6 +53,8 @@ shown with recordings from the app, and SHRINCS on SHRINCSnet. No build step.
   CODES block in, and scan every code before it goes live. The Lightning
   code holds the address's LNURL, which more wallets read. In the Tulip
   theme the codes stay black on white, so cameras still read them.
+- The footer of every page ends with two icons in its corner, GitHub and X
+  (`x.com/feltwallet`), above the unaudited line.
 - `styles.css`: dark only, set in Allo Sharp (`ROND 0`, optical size auto,
   `ss02`, self-hosted from `fonts/AlloVariable.woff2` under SIL OFL 1.1 in
   `fonts/OFL.txt`). Every page uses it.
