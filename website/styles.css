@@ -1077,6 +1077,13 @@ footer { margin-top: clamp(64px, 10vh, 112px); background: #0a0a0b; }
 .foot .disclaimer { max-width: 44rem; font-size: 13px; line-height: 1.54; letter-spacing: -0.01em; color: var(--ink-2); }
 .foot .disclaimer strong { color: var(--ink); font-weight: 600; }
 .foot .fine { font-size: 13px; line-height: 1.54; letter-spacing: -0.01em; color: var(--ink-2); }
+/* GitHub and X, in the footer's corner. Each has a 44px target, pulled out so
+   the drawn icon lines up with the text's edge. */
+.foot-end { display: grid; justify-items: end; gap: 6px; }
+.social { display: flex; margin-right: -12px; }
+.social a { display: grid; place-items: center; width: 44px; height: 44px; color: var(--ink); transition: color 160ms ease; }
+.social svg { display: block; width: 20px; height: 20px; }
+@media (hover: hover) and (pointer: fine) { .social a:hover { color: var(--ink-2); } }
 
 
 .mark { position: relative; height: var(--h, min(calc(50vw + 15px), calc(42svh + 60px))); max-width: 1600px; margin: clamp(56px, 8vh, 88px) auto 0; padding-inline: var(--gutter); }
@@ -1088,6 +1095,8 @@ html:not(.js) .foot { padding-bottom: 24px; }
 @media (max-width: 760px) {
   .foot .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .foot .legal { grid-template-columns: 1fr; }
+  .foot-end { justify-items: start; }
+  .social { margin: 0 0 0 -12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
